@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.29.1]
+
 ### Added
 
 - In Claude Code's Code Mode (the REPL) the guard passes every call: rewrites corrupted the output
