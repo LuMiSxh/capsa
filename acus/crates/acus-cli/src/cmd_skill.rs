@@ -15,7 +15,8 @@ pub(crate) const CORE: &str = include_str!("../../../skill/CORE.md");
 /// Returns the `## Code Mode` section of the full skill, which SessionStart and SubagentStart
 /// print instead of the core skill in Code Mode.
 pub(crate) fn code_mode_section() -> &'static str {
-    let from = SKILL.find("## Code Mode\n").unwrap_or_default();
+    // A Windows checkout may turn the embedded file's line endings into CRLF.
+    let from = SKILL.find("\n## Code Mode").map_or(0, |at| at + 1);
     let rest = &SKILL[from..];
     let len = rest[1..].find("\n## ").map_or(rest.len(), |at| at + 1);
     &rest[..len]
@@ -168,8 +169,8 @@ mod tests {
     #[test]
     fn code_mode_section_is_the_whole_section() {
         let section = super::code_mode_section();
-        assert!(section.starts_with("## Code Mode\n"), "{section}");
-        assert!(section.ends_with("`.timeout()`).\n"), "{section}");
+        assert_eq!(section.lines().next(), Some("## Code Mode"), "{section}");
+        assert!(section.trim_end().ends_with("`.timeout()`)."), "{section}");
         assert!(!section.contains("\n## "));
     }
 

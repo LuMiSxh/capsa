@@ -519,7 +519,7 @@ fn hook_prints_the_code_mode_section_in_code_mode() {
             "source": "startup",
         }),
     );
-    assert!(session.starts_with("## Code Mode\n"), "{session}");
+    assert_eq!(session.lines().next(), Some("## Code Mode"), "{session}");
     assert!(!session.contains("acus patch <<"), "{session}");
     assert!(session.trim_end().ends_with("`.timeout()`)."), "{session}");
     let sub = run_hook(
