@@ -11,7 +11,6 @@ mod run;
 #[cfg(test)]
 mod tests;
 
-use super::mcp::{self, Mcp};
 use super::memo::Memo;
 use super::store::Store;
 use crate::config::Config;
@@ -49,14 +48,14 @@ const NAMES: &[&str] = &[
     "parse_yaml",
     "parse_csv",
     "sleep",
-    mcp::CALL,
 ];
 
 /// The calls that change files: each waits for the calls before it and holds back the ones after.
 const EXCLUSIVE: &[&str] = &["patch", "write", "edit"];
 
-/// The read-only calls whose result a script run remembers. `run`, `sleep`, MCP and anything that
-/// reaches outside the repository are left out: their results can differ between identical calls.
+/// The read-only calls whose result a script run remembers. `run` and `sleep` are left out, and
+/// so is anything that reaches outside the repository: their results can differ between identical
+/// calls.
 const MEMOIZED: &[&str] = &[
     "find", "show", "outline", "files", "follow", "diff", "log", "blame", "read", "stat", "exists",
 ];
@@ -65,11 +64,8 @@ pub(super) struct Bindings {
     cfg: Config,
     cwd: PathBuf,
     store: Store,
-    mcp: Arc<Mcp>,
     /// The Claude Code permission rules every command and file read of a script obeys.
     permissions: Arc<Permissions>,
-    /// Set when the script is only being checked for saving: no server may start.
-    checking: bool,
     /// Host calls the script has made, read into its log record after the run.
     calls: Arc<AtomicU64>,
     /// Results of the read-only calls, dropped whenever a call changes files.
@@ -80,42 +76,18 @@ impl Bindings {
     pub(super) fn new(cfg: Config) -> anyhow::Result<Self> {
         let cwd = std::env::current_dir().context("cannot read the current directory")?;
         let store = Store::open(&cfg, &cwd);
-        let deadline = Instant::now() + super::limits(&cfg).deadline;
         let permissions = Arc::new(crate::permission_mode::permissions(
             cwd.clone(),
             cfg.script.strict,
-        ));
-        let mcp = Arc::new(Mcp::new(
-            cfg.script.mcp.clone(),
-            cfg.path.clone(),
-            cwd.clone(),
-            deadline,
-            Arc::clone(&permissions),
         ));
         Ok(Bindings {
             cfg,
             cwd,
             store,
-            mcp,
             permissions,
-            checking: false,
             calls: Arc::default(),
             memo: Memo::default(),
         })
-    }
-
-    /// Returns bindings for checking a script before it is saved: its `mcp:` imports load empty
-    /// modules, so no server starts.
-    pub(super) fn for_check(cfg: Config) -> anyhow::Result<Self> {
-        Ok(Bindings {
-            checking: true,
-            ..Self::new(cfg)?
-        })
-    }
-
-    /// Returns the MCP servers, so the caller can end them after the run.
-    pub(super) fn mcp(&self) -> Arc<Mcp> {
-        Arc::clone(&self.mcp)
     }
 
     /// Returns the count of host calls, so the caller can read it after the run.
@@ -136,13 +108,6 @@ impl Host for Bindings {
     }
 
     fn module(&self, specifier: &str) -> Result<String, HostError> {
-        if let Some(server) = specifier.strip_prefix("mcp:") {
-            return if self.checking {
-                self.mcp.stub(server)
-            } else {
-                self.mcp.module(server)
-            };
-        }
         self.store.import(specifier).map_err(|e| host_error(&e))
     }
 
@@ -152,11 +117,6 @@ impl Host for Bindings {
             return Err(HostError::new(format!(
                 "{name} is disabled by configuration"
             )));
-        }
-        if name == mcp::CALL {
-            let result = self.mcp.call(&args);
-            self.memo.clear();
-            return result;
         }
         if name == "sleep" {
             return sleep(&args, deadline);

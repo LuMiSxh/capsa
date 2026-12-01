@@ -27,8 +27,6 @@ mod script_edit;
 #[cfg(feature = "script")]
 mod script_host;
 #[cfg(feature = "script")]
-mod script_mcp;
-#[cfg(feature = "script")]
 mod script_output;
 #[cfg(feature = "script")]
 mod script_permissions;

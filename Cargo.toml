@@ -18,7 +18,6 @@ acus-syntax = { path = "acus/crates/acus-syntax", default-features = false }
 acus-edit = { path = "acus/crates/acus-edit" }
 acus-search = { path = "acus/crates/acus-search" }
 acus-guard = { path = "acus/crates/acus-guard", default-features = false }
-acus-mcp = { path = "acus/crates/acus-mcp" }
 acus-script = { path = "acus/crates/acus-script" }
 # shared
 anstyle = "1.0.14"

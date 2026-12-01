@@ -8,7 +8,6 @@ mod cap;
 mod editing;
 mod host;
 mod manage;
-mod mcp;
 mod memo;
 mod net;
 mod reads;
@@ -124,7 +123,7 @@ fn read_program(code: Option<String>) -> Result<String> {
 fn check_inline(code: Option<String>, cfg: Config, format: Format) -> Result<Outcome> {
     let code = read_program(code)?;
     let limits = limits(&cfg);
-    acus_script::check(&code, bindings::Bindings::for_check(cfg)?, &limits).map_err(failure)?;
+    acus_script::check(&code, bindings::Bindings::new(cfg)?, &limits).map_err(failure)?;
     let body = Checked { bytes: code.len() };
     render::emit(&body, format)
 }
@@ -157,11 +156,9 @@ fn run_inline(
     let log = usage::path(&cfg);
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let host = bindings::Bindings::new(cfg)?;
-    let servers = host.mcp();
     let calls = host.calls();
     let started = Instant::now();
     let outcome = acus_script::run(&code, host, &limits);
-    servers.shutdown();
     usage::record(
         &log,
         &usage::Inline {
@@ -192,10 +189,8 @@ fn run_saved(
     let limits = limits(&cfg);
     let cap = cap(&cfg, max_output);
     let host = bindings::Bindings::new(cfg)?;
-    let servers = host.mcp();
     let started = Instant::now();
     let outcome = acus_script::run_module(&entry, &args, host, &limits);
-    servers.shutdown();
     usage::record(
         &log,
         &usage::Run {
@@ -310,7 +305,7 @@ fn failure(error: ScriptError) -> anyhow::Error {
         } => hinted(message, hint),
         ScriptError::Timeout { .. } => hinted(
             message,
-            "narrow the work, or bound a slow command with run(cmd, {timeout: SECS})",
+            "narrow the work, or raise [script] timeout in the acus config",
         ),
         ScriptError::Invalid(_) => hinted(
             message,

@@ -38,8 +38,8 @@ guard-zsh = ["acus-guard/zsh"]
 guard-powershell = ["acus-guard/powershell"]
 # `acus self update` and `acus self uninstall`; network only when called.
 cmd-update = ["capsa-core/update"]
-# `acus script`: an embedded QuickJS engine and an MCP client, linked only into this feature.
-script = ["dep:acus-script", "dep:acus-mcp", "dep:chrono", "dep:htmd", "dep:serde_norway", "dep:ureq", "dep:url"]
+# `acus script`: an embedded QuickJS engine, linked only into this feature.
+script = ["dep:acus-script", "dep:chrono", "dep:htmd", "dep:serde_norway", "dep:ureq", "dep:url"]
 
 [dependencies]
 acus-edit.workspace = true
@@ -52,7 +52,6 @@ capsa-core = { workspace = true, features = ["clap", "config", "process"] }
 chrono = { workspace = true, optional = true }
 clap.workspace = true
 regex.workspace = true
-acus-mcp = { workspace = true, optional = true }
 acus-script = { workspace = true, optional = true }
 htmd = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }

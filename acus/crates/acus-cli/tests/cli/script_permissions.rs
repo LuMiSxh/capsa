@@ -70,27 +70,27 @@ fn a_denied_bash_rule_refuses_a_batch_run_line_and_runs_the_others() {
 }
 
 #[test]
-fn a_denied_bash_rule_refuses_run_and_names_the_rule() {
+fn a_denied_bash_rule_refuses_a_shell_tag_and_names_the_rule() {
     let sandbox = Sandbox::new();
     sandbox.project(r#"{"permissions": {"deny": ["Bash(rm:*)"]}}"#);
-    let (code, _, err) = sandbox.script("return await run('rm notes.txt');");
+    let (code, _, err) = sandbox.script("return await $`rm notes.txt`;");
     assert_eq!(code, 2, "{err}");
     assert!(
         err.contains("is denied by `Bash(rm:*)` in permissions.deny"),
         "{err}"
     );
     assert!(sandbox.repo().join("notes.txt").exists());
-    let (code, _, err) = sandbox.script("return await run('echo hi && rm notes.txt');");
+    let (code, _, err) = sandbox.script("return await $`echo hi && rm notes.txt`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("`Bash(rm:*)`"), "{err}");
     assert!(sandbox.repo().join("notes.txt").exists());
 }
 
 #[test]
-fn an_ask_rule_refuses_run_with_a_hint() {
+fn an_ask_rule_refuses_a_shell_tag_with_a_hint() {
     let sandbox = Sandbox::new();
     sandbox.project(r#"{"permissions": {"ask": ["Bash(echo:*)"]}}"#);
-    let (code, _, err) = sandbox.script("return await run('echo hi');");
+    let (code, _, err) = sandbox.script("return await $`echo hi`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("needs approval by `Bash(echo:*)`"), "{err}");
     assert!(err.contains("its own tool call"), "{err}");
@@ -110,7 +110,7 @@ fn a_patch_run_command_obeys_the_bash_rules() {
 fn unrelated_commands_and_reads_pass() {
     let sandbox = Sandbox::new();
     sandbox.project(r#"{"permissions": {"deny": ["Bash(rm:*)", "Read(./.env)"]}}"#);
-    let (code, out, err) = sandbox.script("return (await run('echo hi')).text;");
+    let (code, out, err) = sandbox.script("return (await $`echo hi`.nothrow()).text;");
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("hi"), "{out}");
     let (code, out, err) = sandbox.script("return await read('notes.txt');");
@@ -136,7 +136,7 @@ fn a_project_deny_beats_a_user_allow() {
     let sandbox = Sandbox::new();
     sandbox.user(r#"{"permissions": {"allow": ["Bash(rm:*)", "Read(./.env)"]}}"#);
     sandbox.project(r#"{"permissions": {"deny": ["Bash(rm:*)", "Read(.env)"]}}"#);
-    let (code, _, err) = sandbox.script("return await run('rm notes.txt');");
+    let (code, _, err) = sandbox.script("return await $`rm notes.txt`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("permissions.deny"), "{err}");
     let (code, _, err) = sandbox.script("return await read('.env');");
@@ -145,7 +145,7 @@ fn a_project_deny_beats_a_user_allow() {
 
     let user = Sandbox::new();
     user.user(r#"{"permissions": {"deny": ["Bash(echo:*)"]}}"#);
-    let (code, _, err) = user.script("return await run('echo hi');");
+    let (code, _, err) = user.script("return await $`echo hi`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("permissions.deny"), "{err}");
 }

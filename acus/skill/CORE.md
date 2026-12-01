@@ -3,7 +3,7 @@
 ```bash
 acus script <<'JS'
 await edit('src/config.rs', 'timeout = 30', 'timeout = 60');
-await run('cargo test', {tail: 40})
+await $`cargo test`.nothrow();
 JS
 ```
 

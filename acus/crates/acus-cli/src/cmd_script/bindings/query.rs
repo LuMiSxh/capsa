@@ -38,7 +38,7 @@ impl Bindings {
         })
     }
 
-    /// Runs a call that is not a write, MCP call or sleep.
+    /// Runs a call that is not a write or sleep.
     pub(super) fn query(
         &self,
         name: &str,

@@ -142,14 +142,14 @@ fn the_mode_hooks_print_nothing() {
 
 #[cfg(feature = "script")]
 #[test]
-fn plan_mode_refuses_a_script_write_and_run_but_not_a_read() {
+fn plan_mode_refuses_a_script_write_and_shell_but_not_a_read() {
     let sandbox = Sandbox::new();
     sandbox.mode("plan");
     let (code, _, err) = sandbox.script("return await write('new.txt', 'x');");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("refused in plan mode"), "{err}");
     assert!(!sandbox.repo().join("new.txt").exists());
-    let (code, _, err) = sandbox.script("return await run('echo hi');");
+    let (code, _, err) = sandbox.script("return await $`echo hi`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("refused in plan mode"), "{err}");
     let (code, out, err) = sandbox.script("return await read('notes.txt');");
@@ -169,14 +169,14 @@ fn plan_mode_refuses_a_batch_run_line_and_runs_the_others() {
 
 #[cfg(feature = "script")]
 #[test]
-fn dont_ask_refuses_a_run_without_an_allow_rule_and_lets_a_listed_one_go() {
+fn dont_ask_refuses_a_shell_without_an_allow_rule_and_lets_a_listed_one_go() {
     let sandbox = Sandbox::new();
     sandbox.mode("dontAsk");
-    let (code, _, err) = sandbox.script("return await run('echo hi');");
+    let (code, _, err) = sandbox.script("return await $`echo hi`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("refused in dontAsk mode"), "{err}");
     sandbox.project(r#"{"permissions": {"allow": ["Bash(echo:*)"]}}"#);
-    let (code, out, err) = sandbox.script("return (await run('echo hi')).text;");
+    let (code, out, err) = sandbox.script("return (await $`echo hi`.nothrow()).text;");
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("hi"), "{out}");
 }
@@ -185,7 +185,7 @@ fn dont_ask_refuses_a_run_without_an_allow_rule_and_lets_a_listed_one_go() {
 #[test]
 fn without_a_recorded_mode_a_script_runs_as_before() {
     let sandbox = Sandbox::new();
-    let (code, out, err) = sandbox.script("return (await run('echo hi')).text;");
+    let (code, out, err) = sandbox.script("return (await $`echo hi`.nothrow()).text;");
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("hi"), "{out}");
     sandbox.config("[script]\nstrict = false\n");
@@ -217,11 +217,11 @@ fn a_script_edit_of_a_protected_path_needs_an_allow_rule_outside_bypass() {
 
 #[cfg(feature = "script")]
 #[test]
-fn strict_refuses_an_unlisted_run_in_default_mode_with_a_hint() {
+fn strict_refuses_an_unlisted_shell_in_default_mode_with_a_hint() {
     let sandbox = Sandbox::new();
     sandbox.config("[script]\nstrict = true\n");
     sandbox.mode("default");
-    let (code, _, err) = sandbox.script("return await run('echo hi');");
+    let (code, _, err) = sandbox.script("return await $`echo hi`;");
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("refused in default mode"), "{err}");
     assert!(
@@ -229,6 +229,6 @@ fn strict_refuses_an_unlisted_run_in_default_mode_with_a_hint() {
         "{err}"
     );
     sandbox.mode("bypassPermissions");
-    let (code, _, err) = sandbox.script("return (await run('echo hi')).text;");
+    let (code, _, err) = sandbox.script("return (await $`echo hi`.nothrow()).text;");
     assert_eq!(code, 0, "{err}");
 }

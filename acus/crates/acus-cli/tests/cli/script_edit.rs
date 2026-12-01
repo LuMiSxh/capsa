@@ -184,12 +184,12 @@ return [before, again, after];";
         "{out}"
     );
 
-    let run = Sandbox::new();
+    let shell = Sandbox::new();
     let code = "const before = (await find('one')).length;
-await run('echo uno > a.txt');
+await $`echo uno > a.txt`;
 const after = (await find('one')).length;
 return [before, after];";
-    let (status, out, err) = run.script(code);
+    let (status, out, err) = shell.script(code);
     assert_eq!(status, 0, "{err}");
     let compact: String = out.split_whitespace().collect();
     assert!(compact.contains("1,0"), "{out}");

@@ -35,21 +35,21 @@ const parse = {
 };
 const __waiting = new Map();
 let __next = 0;
+// The internal command host the `$` tag uses. It is not a global, so a plain `run(...)` stays an
+// unknown function.
+let __run;
 const __install = (names) => {
   for (const name of names) {
-    globalThis[name] = (...args) => {
+    const call = (...args) => {
       const site = new Error().stack;
-      const promise = new Promise((resolve, reject) => {
+      return new Promise((resolve, reject) => {
         const id = ++__next;
         __waiting.set(id, { resolve, reject, site, call: name, args });
         __host(id, name, JSON.stringify(args));
       });
-      if (name === 'run') {
-        Object.defineProperty(promise, 'text', { value: () => promise.then((r) => r.text) });
-        Object.defineProperty(promise, 'nothrow', { value: () => promise });
-      }
-      return promise;
     };
+    if (name === 'run') __run = call;
+    else globalThis[name] = call;
   }
 };
 // Quotes one value as one shell word: single quotes around it, and each `'` written `'\''`.
@@ -103,7 +103,7 @@ const __command = (promise, strict, site) => {
   };
   return call;
 };
-// The shell tag: joins `parts` and the quoted `values`, then runs the command through `run()`.
+// The shell tag: joins `parts` and the quoted `values`, then runs the command through `__run`.
 globalThis.$ = (parts, ...values) => {
   const site = new Error().stack;
   if (typeof parts === 'string') {
@@ -116,14 +116,14 @@ globalThis.$ = (parts, ...values) => {
       '$ interpolation is not supported on Windows: single quotes do not quote under `cmd /S /C`',
     );
     error.hint =
-      'build the command with run() and quote it for cmd, ' +
-      'or pass values without interpolation';
+      'pass the value inside the template text, ' +
+      'or run the command as its own tool call';
     error.stack = site;
     throw error;
   }
   let command = parts[0];
   for (let i = 0; i < values.length; i++) command += __quote(values[i]) + parts[i + 1];
-  return __command(run(command), true, site);
+  return __command(__run(command), true, site);
 };
 globalThis.__settle = (id, ok, text) => {
   const { resolve, reject, site, call, args } = __waiting.get(id);

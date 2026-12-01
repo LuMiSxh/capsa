@@ -79,21 +79,6 @@ fn script_find_renders_and_filters_hits() {
 }
 
 #[test]
-fn script_run_returns_code_text_and_parsed_json() {
-    let (code, out, _) = script(
-        &["--json"],
-        "const r = await run('echo 7', {json: true}); return [r.ok, r.code, r.json]",
-    );
-    assert_eq!(code, 0);
-    assert_eq!(
-        out,
-        "{\"prints\":[],\"unawaited\":[],\"result\":[true,0,7]}\n"
-    );
-    let (code, out, _) = script(&[], "return (await run('exit 3')).code");
-    assert_eq!((code, out.as_str()), (0, "3\n"));
-}
-
-#[test]
 fn script_shell_tag_runs_a_command_and_exposes_its_text() {
     let (code, out, err) = script(
         &[],
@@ -103,11 +88,6 @@ fn script_shell_tag_runs_a_command_and_exposes_its_text() {
     let (code, out, err) = script(
         &[],
         "const out = await $`echo hi`.text();\nreturn out.trim();",
-    );
-    assert_eq!((code, out.as_str()), (0, "hi\n"), "{err}");
-    let (code, out, err) = script(
-        &[],
-        "const out = await run('echo hi').text();\nreturn out.trim();",
     );
     assert_eq!((code, out.as_str()), (0, "hi\n"), "{err}");
 }
@@ -168,12 +148,10 @@ fn script_shell_tag_failure_throws_unless_nothrow() {
 }
 
 #[test]
-fn script_run_failure_still_returns_its_result() {
-    let (code, out, err) = script(
-        &[],
-        "const r = await run('exit 3');\nreturn [r.ok, r.code];",
-    );
-    assert_eq!((code, out.as_str()), (0, "[false,3]\n"), "{err}");
+fn script_run_is_not_a_function() {
+    let (code, _, err) = script(&[], "return await run('echo hi');");
+    assert_eq!(code, 2);
+    assert!(err.contains("run is not defined"), "{err}");
 }
 
 #[test]
@@ -197,15 +175,18 @@ fn script_shell_tag_refuses_interpolation_on_windows() {
         err.starts_with("error: line 3: TypeError: $ interpolation is not supported on Windows"),
         "{err}"
     );
-    assert!(err.contains("hint: build the command with run()"), "{err}");
+    assert!(
+        err.contains("hint: pass the value inside the template text"),
+        "{err}"
+    );
 }
 
 #[test]
-fn script_run_refuses_what_the_guard_refuses_and_hints_the_acus_command() {
-    let (code, out, err) = script(&[], "return await run('cat src/lib.rs')");
+fn script_shell_tag_refuses_what_the_guard_refuses_and_hints_the_acus_command() {
+    let (code, out, err) = script(&[], "return await $`cat src/lib.rs`;");
     assert_eq!((code, out.as_str()), (2, ""));
     assert!(
-        err.starts_with("error: line 1: run() refused the command"),
+        err.starts_with("error: line 1: the command was refused: the acus guard blocks it"),
         "{err}"
     );
     assert!(err.contains("hint: Use acus instead of cat"), "{err}");
@@ -297,11 +278,11 @@ fn script_patch_check_reports_the_change_without_writing() {
 
 #[cfg(unix)]
 #[test]
-fn script_run_started_after_a_patch_sees_the_patched_file() {
+fn script_shell_started_after_a_patch_sees_the_patched_file() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join(".git")).unwrap();
     let code = "const w = patch('*** Begin Patch\\n*** Add File: a.txt\\n+patched\\n*** End Patch');\n\
-                const r = run('test -f a.txt');\n\
+                const r = $`test -f a.txt`.nothrow();\n\
                 return (await Promise.all([w, r]))[1].code;";
     let (exit, out, err) = acus_in(dir.path(), &["script"], code);
     assert_eq!((exit, out.as_str()), (0, "0\n"), "{err}");
@@ -314,7 +295,7 @@ fn script_patch_with_a_refused_run_command_writes_nothing() {
         "await patch('*** Begin Patch\\n*** Add File: refused.txt\\n+hi\\n*** End Patch', {run: 'cat src/lib.rs'})",
     );
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("run() refused the command"), "{err}");
+    assert!(err.contains("the command was refused"), "{err}");
     assert!(!project().join("refused.txt").exists());
 }
 

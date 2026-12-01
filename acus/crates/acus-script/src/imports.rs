@@ -71,13 +71,13 @@ mod tests {
     #[test]
     fn leading_imports_become_dynamic_imports_on_the_same_lines() {
         let code = concat!(
-            "// tools\nimport gh from \"mcp:github\";\nimport {a, b as c} from 'x:y'\nimport d, {e} from 'x:w'\n",
+            "// tools\nimport gh from \"x:tools\";\nimport {a, b as c} from 'x:y'\nimport d, {e} from 'x:w'\n",
             "import * as ns from \"x:z\"; print(ns)\nreturn gh;\nimport late from \"x:late\"\n"
         );
         assert_eq!(
             dynamic(code),
             concat!(
-                "// tools\nconst gh = (await import(\"mcp:github\")).default;\n",
+                "// tools\nconst gh = (await import(\"x:tools\")).default;\n",
                 "const {a, b: c} = await import('x:y');\nconst {default: d, e} = await import('x:w');\nconst ns = await import(\"x:z\"); print(ns)\n",
                 "return gh;\nimport late from \"x:late\"\n"
             )

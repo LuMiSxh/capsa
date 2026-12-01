@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The host function `run()`: runs a shell command under the script's time limit, once the Claude
-//! Code `Bash(...)` rules and the acus guard allow it.
+//! The internal command host behind `$`: runs a shell command under the script's time limit,
+//! once the Claude Code `Bash(...)` rules and the acus guard allow it.
 
 use super::super::argv::Call;
 use super::super::shapes;
@@ -16,42 +16,27 @@ use capsa_core::format::Format;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-/// Seconds a `run()` command may take when the script gives no `timeout`: the host call is not
-/// bounded by the script's deadline.
+/// Seconds a `$` command may take when the script's time limit is further away: the host call is
+/// not bounded by the script's deadline.
 const RUN_TIMEOUT: u64 = 120;
 
 impl Bindings {
     pub(super) fn run(&self, mut call: Call, deadline: Instant) -> Result<Value, HostError> {
         let [command] = call.positionals.as_slice() else {
-            return Err(HostError::new("run() takes one command string")
-                .with_hint("pass the command, then options: run('cargo test', {tail: 40})"));
+            return Err(HostError::new("the shell command must be one string"));
         };
         self.guard(command)?;
-        let json = call.flag("json");
-        if json {
-            call.options.insert("raw".to_owned(), json!(true));
-            call.options
-                .insert("maxOutput".to_owned(), json!(1_000_000));
-        }
+        call.options.clear();
         clamp_timeout(
             &mut call.options,
             deadline.saturating_duration_since(Instant::now()),
         );
-        let Cmd::Run(a) = parse("run", &call, &["json"])? else {
+        let Cmd::Run(a) = parse("run", &call, &[])? else {
             return Err(internal("run"));
         };
         let report =
             cmd_run::compute(&a, &Out::new(Format::Json), &self.cfg).map_err(|e| host_error(&e))?;
-        let mut value = shapes::run(&report)?;
-        if json {
-            let parsed = serde_json::from_str(value["text"].as_str().unwrap_or_default());
-            value["json"] = parsed.map_err(|e| {
-                HostError::new(format!("the command's output is not JSON: {e}")).with_hint(
-                    "drop {json: true}, or print JSON only; stderr is merged into the output",
-                )
-            })?;
-        }
-        Ok(value)
+        shapes::run(&report)
     }
 
     /// Applies Claude Code's `Bash(...)` rules, then the decision the PreToolUse hook would give a
@@ -65,7 +50,7 @@ impl Bindings {
         let scope = Scope::new(self.cwd.to_str());
         match acus_guard::decide_bash(command, scope.as_ref(), false) {
             BashDecision::Verdict(Verdict::Deny(_, reason)) => Err(HostError::new(
-                "run() refused the command: the acus guard blocks it",
+                "the command was refused: the acus guard blocks it",
             )
             .with_hint(reason)),
             _ => Ok(()),
@@ -73,9 +58,9 @@ impl Bindings {
     }
 }
 
-/// Sets the command's `timeout` to the script's own or the default, cut to the whole seconds left
-/// before the script's deadline (at least 1), so `run` kills the command's process group itself
-/// before the script dies and leaves it behind.
+/// Sets the command's `timeout` to the default, cut to the whole seconds left before the script's
+/// deadline (at least 1), so `run` kills the command's process group itself before the script dies
+/// and leaves it behind.
 pub(super) fn clamp_timeout(options: &mut serde_json::Map<String, Value>, left: Duration) {
     let left = left.as_secs() + u64::from(left.subsec_nanos() > 0);
     let Some(asked) = options

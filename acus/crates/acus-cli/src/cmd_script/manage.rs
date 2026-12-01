@@ -83,8 +83,8 @@ pub(super) fn save(a: &SaveArgs, cfg: Config) -> Result<Saved> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let store = Store::open(&cfg, &cwd);
     let limits = super::limits(&cfg);
-    let info = acus_script::check_module(&source, Bindings::for_check(cfg)?, &limits)
-        .map_err(super::failure)?;
+    let info =
+        acus_script::check_module(&source, Bindings::new(cfg)?, &limits).map_err(super::failure)?;
     let scope = if a.global { Scope::User } else { Scope::Repo };
     let created = store.save(scope, &a.name, &source, a.note.trim(), &info)?;
     let version = created.unwrap_or_else(|| {

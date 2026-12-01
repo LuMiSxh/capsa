@@ -5,17 +5,26 @@
 ### Added
 
 - `acus script` gains a `$` shell tag: ``await $`cargo test`.nothrow().text()`` runs a command
-  through `run()`, joining zero or more `${…}` values as single-quoted shell words (an embedded
-  `'` becomes `'\''`). Command handles gain `.text()`, and `.nothrow()` turns a nonzero exit into
-  a result with its `code` and merged stderr instead of an error; plain `$` failures throw and
-  `run()` keeps its behavior. Interpolation is refused on Windows, where commands run under
-  `cmd /S /C`.
+  through acus's command path, joining zero or more `${…}` values as single-quoted shell words (an
+  embedded `'` becomes `'\''`). Command handles have `.text()` and `.nothrow()`: a nonzero exit
+  throws with its `code` and merged stderr, or resolves as a result with `.nothrow()`. Interpolation
+  is refused on Windows, where commands run under `cmd /S /C`.
 
 ### Changed
 
 - The skill sends 2+ planned calls in a Code Mode session to the `REPL` tool and keeps
   `acus script` for agents and surfaces without Code Mode and for saved scripts. `CORE.md`
   carries the same split; the skill evals cover the Code Mode phrasing and the fallback.
+
+### Removed
+
+- MCP support is gone from `acus script`: the `acus-mcp` crate, the `import … from "mcp:NAME"`
+  modules, the `[script] mcp` config key (an old config that sets it now fails as an unknown key)
+  and the script permission checks for `mcp__SERVER` tools. No script used them.
+- The script `run()` function is gone; a script call now throws `ReferenceError`. Use the `$` shell
+  tag, which has the same guard, `Bash(...)` rules, deadline and noise filter, plus `.text()` and
+  `.nothrow()`. The CLI `acus run` and `acus batch`'s `run` lines are unchanged and keep `--tail`,
+  `--grep`, `--drop`, `--timeout` and `--json`.
 
 ## [0.28.0]
 

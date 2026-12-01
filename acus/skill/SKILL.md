@@ -40,12 +40,12 @@ Plan 2+ calls as one script: a later call can take an earlier result with `await
 ```bash
 acus script <<'JS'
 await edit('src/config.rs', 'timeout = 30', 'timeout = 60');
-await run('cargo test', {tail: 40})
+await $`cargo test`.nothrow();
 JS
 ```
 
 - Last expression prints unless the script calls `return` or `print`; `read`, `write`, `edit` and `fetch` replace Read, Write, Edit and WebFetch under the same permissions; `--check` only parses.
-- Shell sugar: ``await $`cargo test`.nothrow().text()`` runs through `run()`, each `${…}` as one quoted word; `.nothrow()` keeps a nonzero exit as a result with `.code`.
+- Shell commands: ``await $`cargo test`.nothrow().text()`` runs one command, each `${…}` as one quoted word; `.nothrow()` keeps a nonzero exit as a result with `.code`.
 - A script used twice: `acus script save NAME`; run `acus script NAME key=value`.
 
 Exact forms:

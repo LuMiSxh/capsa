@@ -143,9 +143,8 @@ command = "just test"                               # what `acus run` alone runs
 fmt = true                                          # as if every patch had --fmt
 
 [script]
-mcp = ["github"]                                    # Claude Code MCP servers a script may import as "mcp:github"; default none
 fetch_deny = []                                     # hosts fetch() refuses: "host", or "*.host" for its subdomains; default none
-strict = false                                      # script and batch refuse run, edit, fetch and MCP calls that no allow rule covers, where Claude Code would prompt
+strict = false                                      # script and batch refuse run, edit and fetch calls that no allow rule covers, where Claude Code would prompt
 timeout = 120                                       # seconds a script may run
 output = { lines = 400, bytes = 24000 }             # most a script shows (--max-output N sets the lines); --json is not capped
 
