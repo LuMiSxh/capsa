@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.29.0]
+
 ### Added
 
 - `acus script` gains a `$` shell tag: ``await $`cargo test`.nothrow().text()`` runs a command
