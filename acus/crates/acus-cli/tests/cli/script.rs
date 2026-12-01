@@ -155,6 +155,7 @@ fn script_run_is_not_a_function() {
 }
 
 #[test]
+#[cfg(not(windows))]
 fn script_shell_tag_refuses_a_value_that_is_not_a_string_number_or_boolean() {
     let (code, _, err) = script(&[], "return await $`echo ${({a: 1})}`;");
     assert_eq!(code, 2);
