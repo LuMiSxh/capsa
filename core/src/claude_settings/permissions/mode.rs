@@ -3,14 +3,10 @@
 //! exposes the mode to hooks only, never to the commands it runs, so a tool that wants to follow it
 //! records it from a hook and reads it back by the session id.
 
-use crate::fs::write_cache;
+use crate::claude_settings::session_dir::SessionDir;
 use serde_json::json;
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-/// How long a session file lives after its last write.
-const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// The permission mode Claude Code reports as `permission_mode`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,13 +49,15 @@ impl Mode {
 /// The directory that holds one small file per Claude Code session, `<session>.json` with
 /// `{"mode": "...", "at": <unix seconds>}`.
 pub struct ModeStore {
-    dir: PathBuf,
+    sessions: SessionDir,
 }
 
 impl ModeStore {
     /// Returns the store in `dir`; nothing is created until a mode is recorded.
     pub fn new(dir: PathBuf) -> Self {
-        ModeStore { dir }
+        ModeStore {
+            sessions: SessionDir::new(dir),
+        }
     }
 
     /// Returns the store in a tool's state directory.
@@ -69,9 +67,7 @@ impl ModeStore {
 
     /// Returns the mode last recorded for `session`; a missing or unreadable file gives `None`.
     pub fn read(&self, session: &str) -> Option<Mode> {
-        let text = std::fs::read_to_string(self.file(session)?).ok()?;
-        let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-        Mode::parse(value["mode"].as_str()?)
+        Mode::parse(self.sessions.read(session)?["mode"].as_str()?)
     }
 
     /// Records `mode` for `session` and returns whether a file was written: nothing is written
@@ -81,63 +77,17 @@ impl ModeStore {
     /// # Errors
     /// Fails when the directory or the file cannot be written.
     pub fn record(&self, session: &str, mode: Mode) -> io::Result<bool> {
-        let Some(file) = self.file(session) else {
-            return Ok(false);
-        };
         if self.read(session) == Some(mode) {
             return Ok(false);
         }
-        std::fs::create_dir_all(&self.dir)?;
-        let at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let text = json!({"mode": mode.as_str(), "at": at}).to_string();
-        write_cache(&file, text.as_bytes())?;
-        self.prune();
-        Ok(true)
-    }
-
-    /// Returns the file of `session`, or `None` for an empty id. Characters outside letters,
-    /// digits, `-` and `_` become `_`, so an id can never name another directory.
-    fn file(&self, session: &str) -> Option<PathBuf> {
-        if session.is_empty() {
-            return None;
-        }
-        let name: String = session
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        Some(self.dir.join(format!("{name}.json")))
-    }
-
-    fn prune(&self) {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let old = entry
-                .metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.elapsed().ok())
-                .is_some_and(|age| age > KEEP);
-            if old {
-                // A file that another session removed first is already gone.
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
+        self.sessions.write(session, json!({"mode": mode.as_str()}))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, SystemTime};
 
     #[test]
     fn records_reads_and_skips_an_unchanged_mode() {

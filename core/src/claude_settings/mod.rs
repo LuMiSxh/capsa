@@ -14,6 +14,7 @@ use crate::hint::Hint;
 
 mod env;
 pub mod permissions;
+pub mod session_dir;
 #[cfg(test)]
 mod tests;
 
