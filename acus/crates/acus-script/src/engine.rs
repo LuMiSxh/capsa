@@ -99,6 +99,11 @@ pub(crate) fn execute<H: Host>(
             })
             .map_err(|e| engine(&e))?;
             ctx.globals().set("__host", start).map_err(|e| engine(&e))?;
+            // `acus run` uses `cmd /S /C` on Windows, so `$` interpolation cannot be quoted
+            // with single quotes there and refuses instead.
+            ctx.globals()
+                .set("__windows", cfg!(windows))
+                .map_err(|e| engine(&e))?;
             let mut finished = ctx
                 .eval::<Promise, _>(source)
                 .and_then(|promise| drive(&ctx, &promise, &calls, &sandbox));

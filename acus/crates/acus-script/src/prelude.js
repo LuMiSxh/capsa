@@ -39,13 +39,91 @@ const __install = (names) => {
   for (const name of names) {
     globalThis[name] = (...args) => {
       const site = new Error().stack;
-      return new Promise((resolve, reject) => {
+      const promise = new Promise((resolve, reject) => {
         const id = ++__next;
         __waiting.set(id, { resolve, reject, site, call: name, args });
         __host(id, name, JSON.stringify(args));
       });
+      if (name === 'run') {
+        Object.defineProperty(promise, 'text', { value: () => promise.then((r) => r.text) });
+        Object.defineProperty(promise, 'nothrow', { value: () => promise });
+      }
+      return promise;
     };
   }
+};
+// Quotes one value as one shell word: single quotes around it, and each `'` written `'\''`.
+// A value can never become shell syntax.
+const __quote = (value) => {
+  const type = typeof value;
+  if (type !== 'string' && type !== 'number' && type !== 'boolean') {
+    throw new TypeError(
+      '$ interpolates strings, numbers and booleans, not ' + (value === null ? 'null' : type),
+    );
+  }
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+};
+const __failed = (result, site) => {
+  const error = new Error('command failed with exit code ' + result.code);
+  error.code = result.code;
+  error.text = result.text;
+  error.stderr = result.text;
+  error.result = result;
+  error.hint = 'add .nothrow() to get the result and check .code, or inspect the command';
+  if (site) error.stack = site;
+  return error;
+};
+// A `$` handle: a thenable that rejects on a nonzero exit unless `.nothrow()` was called, with
+// `.text()` for the command's text.
+const __command = (promise, strict, site) => {
+  const call = {
+    nothrow() {
+      strict = false;
+      return call;
+    },
+    text() {
+      return call.then((result) => result.text);
+    },
+    then(onFulfilled, onRejected) {
+      const settled = promise.then((result) => {
+        if (strict && !result.ok) throw __failed(result, site);
+        return result;
+      });
+      return settled.then(onFulfilled, onRejected);
+    },
+    catch(onRejected) {
+      return call.then(undefined, onRejected);
+    },
+    finally(onFinally) {
+      return call.then(
+        (result) => { onFinally(); return result; },
+        (error) => { onFinally(); throw error; },
+      );
+    },
+  };
+  return call;
+};
+// The shell tag: joins `parts` and the quoted `values`, then runs the command through `run()`.
+globalThis.$ = (parts, ...values) => {
+  const site = new Error().stack;
+  if (typeof parts === 'string') {
+    throw new TypeError('$ is a template tag: write $`cargo test`');
+  }
+  // `acus run` uses `cmd /S /C` on Windows, where single quotes are literal, so a value cannot
+  // be quoted there; refuse instead of letting it inject shell syntax.
+  if (values.length > 0 && typeof __windows !== 'undefined' && __windows) {
+    const error = new TypeError(
+      '$ interpolation is not supported on Windows: single quotes do not quote under `cmd /S /C`',
+    );
+    error.hint =
+      'build the command with run() and quote it for cmd, ' +
+      'or pass values without interpolation';
+    error.stack = site;
+    throw error;
+  }
+  let command = parts[0];
+  for (let i = 0; i < values.length; i++) command += __quote(values[i]) + parts[i + 1];
+  return __command(run(command), true, site);
 };
 globalThis.__settle = (id, ok, text) => {
   const { resolve, reject, site, call, args } = __waiting.get(id);

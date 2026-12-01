@@ -5,6 +5,7 @@
 - [Overview](#overview)
 - [Cookbook](#cookbook)
 - [Surface](#surface)
+- [Shell tag](#shell-tag)
 - [Results](#results)
 - [Errors](#errors)
 - [Parallel calls and memo](#parallel-calls-and-memo)
@@ -110,7 +111,8 @@ patch(edits: { path: string; old: string; new: string; all?: boolean }[]): Promi
 write(path: string, text: string): Promise<Patch>;     // creates or replaces a file under the repository; writes the text byte for byte, no newline added
 edit(path: string, old: string, new: string, o?: { all?: boolean }): Promise<Patch>;   // old occurs once unless all
 
-run(cmd: string, o?: { tail?: number; grep?: string; drop?: string | string[]; timeout?: number; json?: boolean }): Promise<Run>;
+run(cmd: string, o?: { tail?: number; grep?: string; drop?: string | string[]; timeout?: number; json?: boolean }): Promise<Run>;   // .text() gives the text; .nothrow() is a no-op
+$: (parts: TemplateStringsArray, ...values: unknown[]) => PromiseLike<Run>;   // $`CMD ${x}`: each ${x} is one quoted word; .nothrow() and .text() chain
 read(path: string, o?: { offset?: number; limit?: number; numbered?: boolean }): Promise<string | { kind: "image" | "binary"; path: string; bytes: number; hint: string }>;
 readJson(path: string): Promise<unknown>;   // parses a JSON file under the same Read rules
 stat(path: string): Promise<{ exists: boolean; dir: boolean; bytes?: number; modified?: string; lines?: number }>;   // modified: RFC 3339 time
@@ -128,6 +130,31 @@ all<T>(calls: Promise<T>[]): Promise<(T | { ok: false; error: string; hint: stri
 print(...values: unknown[]): void;
 // import gh from "mcp:NAME"; `tools` lists [{name, description}]; each tool is an async method.
 ```
+
+## Shell tag
+
+The `$` tag joins the template parts and the quoted values, then runs the command through
+`run()`, so the guard, the `Bash(...)` rules, the deadline and the noise filter all apply.
+
+```js
+const out = await $`cargo test`.nothrow().text();
+const path = "src/a b.rs";
+const found = (await $`test -f ${path}`.nothrow()).ok;
+```
+
+- Zero, one or many `${value}`: each fills one argument. A string is single-quoted for `sh`, and
+  each `'` in it is written `'\''`; numbers and booleans are stringified and quoted the same way.
+  The value is data, never shell syntax: spaces, `;`, `$`, backticks and quotes stay inside the
+  one word. A `null`, `undefined`, object or array throws a `TypeError`.
+- With no interpolation the command is the template text unchanged.
+- A nonzero exit rejects the tag with an `Error` carrying `.code`, `.text` and `.stderr` (the
+  command's output, stderr merged), and its hint names `.nothrow()`. `.nothrow()` resolves with
+  the result instead, `{kind: "run", ok: false, code, text}`, so the code and output can be read.
+- `.text()` resolves to the command's `text`, also after `.nothrow()`. `run(cmd).text()` returns
+  the same; `.nothrow()` on a `run()` promise is a no-op, because `run()` reports a nonzero exit
+  in `ok` and `code` and never throws for it.
+- On Windows commands run under `cmd /S /C`, where single quotes do not quote, so a template with
+  interpolation is refused; use `run()` with a command you quote for cmd.
 
 ## Results
 

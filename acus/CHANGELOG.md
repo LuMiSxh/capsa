@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `acus script` gains a `$` shell tag: ``await $`cargo test`.nothrow().text()`` runs a command
+  through `run()`, joining zero or more `${…}` values as single-quoted shell words (an embedded
+  `'` becomes `'\''`). Command handles gain `.text()`, and `.nothrow()` turns a nonzero exit into
+  a result with its `code` and merged stderr instead of an error; plain `$` failures throw and
+  `run()` keeps its behavior. Interpolation is refused on Windows, where commands run under
+  `cmd /S /C`.
+
 ### Changed
 
 - The skill sends 2+ planned calls in a Code Mode session to the `REPL` tool and keeps

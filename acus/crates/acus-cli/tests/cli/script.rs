@@ -94,6 +94,113 @@ fn script_run_returns_code_text_and_parsed_json() {
 }
 
 #[test]
+fn script_shell_tag_runs_a_command_and_exposes_its_text() {
+    let (code, out, err) = script(
+        &[],
+        "const out = await $`echo hi`.nothrow().text();\nreturn out.trim();",
+    );
+    assert_eq!((code, out.as_str()), (0, "hi\n"), "{err}");
+    let (code, out, err) = script(
+        &[],
+        "const out = await $`echo hi`.text();\nreturn out.trim();",
+    );
+    assert_eq!((code, out.as_str()), (0, "hi\n"), "{err}");
+    let (code, out, err) = script(
+        &[],
+        "const out = await run('echo hi').text();\nreturn out.trim();",
+    );
+    assert_eq!((code, out.as_str()), (0, "hi\n"), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn script_shell_tag_quotes_interpolated_values_as_one_word() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".git")).unwrap();
+    std::fs::write(dir.path().join("a b; touch pwned.txt"), "x").unwrap();
+    let code = r#"const path = "a b; touch pwned.txt";
+const r = await $`test -f ${path}`.nothrow();
+const many = await $`printf "%s|%s|%s|%s" ${'alpha beta'} ${'gamma;delta'} ${7} ${true}`.nothrow().text();
+return [r.ok, many.trim()];"#;
+    let (exit, out, err) = acus_in(dir.path(), &["script"], code);
+    assert_eq!(
+        (exit, out.as_str()),
+        (0, "[true,\"alpha beta|gamma;delta|7|true\"]\n"),
+        "{err}"
+    );
+    assert!(!dir.path().join("pwned.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn script_shell_tag_quotes_an_interpolated_single_quote() {
+    let (code, out, err) = script(
+        &[],
+        "const value = \"it's\";\nreturn await $`printf \"[%s]\" ${value}`.nothrow().text();",
+    );
+    assert_eq!((code, out.as_str()), (0, "[it's]\n"), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn script_shell_nothrow_keeps_the_exit_code_and_stderr() {
+    let (code, out, err) = script(
+        &[],
+        "const out = await $`echo err >&2; exit 3`.nothrow().text();\nreturn out.trim();",
+    );
+    assert_eq!((code, out.as_str()), (0, "err\n"), "{err}");
+    let (code, out, err) = script(
+        &[],
+        "const r = await $`echo err >&2; exit 3`.nothrow();\nreturn [r.ok, r.code];",
+    );
+    assert_eq!((code, out.as_str()), (0, "[false,3]\n"), "{err}");
+}
+
+#[test]
+fn script_shell_tag_failure_throws_unless_nothrow() {
+    let (code, out, err) = script(&[], "return await $`exit 3`;");
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(
+        err.starts_with("error: line 1: command failed with exit code 3"),
+        "{err}"
+    );
+    assert!(err.contains("hint: add .nothrow()"), "{err}");
+}
+
+#[test]
+fn script_run_failure_still_returns_its_result() {
+    let (code, out, err) = script(
+        &[],
+        "const r = await run('exit 3');\nreturn [r.ok, r.code];",
+    );
+    assert_eq!((code, out.as_str()), (0, "[false,3]\n"), "{err}");
+}
+
+#[test]
+fn script_shell_tag_refuses_a_value_that_is_not_a_string_number_or_boolean() {
+    let (code, _, err) = script(&[], "return await $`echo ${({a: 1})}`;");
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("$ interpolates strings, numbers and booleans, not object"),
+        "{err}"
+    );
+}
+
+#[test]
+fn script_shell_tag_refuses_interpolation_on_windows() {
+    let (code, _, err) = script(
+        &[],
+        "globalThis.__windows = true;\nconst value = 'x';\nreturn await $`echo ${value}`;",
+    );
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("error: line 3: TypeError: $ interpolation is not supported on Windows"),
+        "{err}"
+    );
+    assert!(err.contains("hint: build the command with run()"), "{err}");
+}
+
+#[test]
 fn script_run_refuses_what_the_guard_refuses_and_hints_the_acus_command() {
     let (code, out, err) = script(&[], "return await run('cat src/lib.rs')");
     assert_eq!((code, out.as_str()), (2, ""));

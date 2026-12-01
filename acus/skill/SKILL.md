@@ -45,6 +45,7 @@ JS
 ```
 
 - Last expression prints unless the script calls `return` or `print`; `read`, `write`, `edit` and `fetch` replace Read, Write, Edit and WebFetch under the same permissions; `--check` only parses.
+- Shell sugar: ``await $`cargo test`.nothrow().text()`` runs through `run()`, each `${…}` as one quoted word; `.nothrow()` keeps a nonzero exit as a result with `.code`.
 - A script used twice: `acus script save NAME`; run `acus script NAME key=value`.
 
 Exact forms:
