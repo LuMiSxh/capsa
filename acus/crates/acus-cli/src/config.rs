@@ -2,6 +2,7 @@
 //! Runtime configuration: `config.toml` in the platform config dir (or `$ACUS_CONFIG`),
 //! overridden by `ACUS_*` environment variables.
 
+use crate::code_mode::CodeMode;
 use anyhow::Result;
 use capsa_core::config::{ConfigError, ConfigFile};
 use capsa_core::hint::hinted;
@@ -90,6 +91,9 @@ pub struct Guard {
     /// The most calls between two shown hints of a rule that agents follow, when census has a
     /// follow rate for it; default: four times `hint_every`.
     pub hint_every_max: Option<usize>,
+    /// Whether the guard treats the session as Claude Code's Code Mode: `auto` follows the session,
+    /// `on` and `off` force it. `ACUS_CODE_MODE` overrides it.
+    pub code_mode: CodeMode,
 }
 
 impl Default for Guard {
@@ -98,6 +102,7 @@ impl Default for Guard {
             hint_every: 10,
             hint_every_min: None,
             hint_every_max: None,
+            code_mode: CodeMode::Auto,
         }
     }
 }

@@ -26,6 +26,7 @@ mod cmd_show;
 mod cmd_skill;
 mod cmd_uninstall;
 mod cmd_update;
+mod code_mode;
 mod config;
 
 mod follow;

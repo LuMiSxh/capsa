@@ -7,6 +7,16 @@ description: Code search, read, patch and run CLI for coding agents. Use when gr
 
 One call replaces search → read: line-numbered, grouped by symbol; every truncation names the next command.
 
+## Code Mode
+
+In a Code Mode session (the `REPL` tool) the guard is off and the REPL is the shell and the editor.
+
+- Run commands with `$`: read its `.exitCode` and `.stdout`, and slice output in JS. Never pipe a command into `tail` or `head`; the pipe replaces the exit code.
+- Edit with `edit()` and `write()`. `acus patch`, `acus script` and `acus run` add a second runner and miss where `edit()` matches.
+- Use acus to navigate code, through `$` with `--json` when the script reads the result: `acus outline`, `acus map`, `acus follow PATH#Sym` (`--down` for callees), `acus find --block`, and `acus diff -p` only when asked for directly.
+- `acus show PATH#Sym --json` returns objects whose `.text` has no line numbers; pass it to `edit()`.
+- `acus script` has its own `$` (`.code`, `.text()`, `.nothrow()`), not the REPL's (`.exitCode`, `.quiet()`, `.timeout()`).
+
 ## Instead of … run
 
 | Instead of                                               | Run                                                                                    |
@@ -33,7 +43,7 @@ print(o, s, f);
 JS
 ```
 
-- In a Code Mode session (`REPL`), use the REPL for 2+ planned calls; otherwise use `acus script`.
+- In a Code Mode session (`REPL`), follow `## Code Mode` below: the REPL runs commands and edits, and acus only navigates.
 
 Plan 2+ calls as one script: a later call can take an earlier result with `await`, and the code can branch on it. Keep a step that needs your judgement as its own call. `acus script --check` parses without running. Saved scripts are ES modules with `description`, `params` and a default function; `save` needs `--note`. Details: [script](reference/script.md).
 

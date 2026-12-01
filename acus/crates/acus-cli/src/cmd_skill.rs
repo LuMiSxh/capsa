@@ -12,6 +12,15 @@ const SKILL: &str = include_str!("../../../skill/SKILL.md");
 /// skeleton. The full SKILL.md stays one `acus self skill --full` away.
 pub(crate) const CORE: &str = include_str!("../../../skill/CORE.md");
 
+/// Returns the `## Code Mode` section of the full skill, which SessionStart and SubagentStart
+/// print instead of the core skill in Code Mode.
+pub(crate) fn code_mode_section() -> &'static str {
+    let from = SKILL.find("## Code Mode\n").unwrap_or_default();
+    let rest = &SKILL[from..];
+    let len = rest[1..].find("\n## ").map_or(rest.len(), |at| at + 1);
+    &rest[..len]
+}
+
 /// A long-form reference topic, so flag lists stay out of the skill an agent preloads.
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Topic {
@@ -154,6 +163,14 @@ mod tests {
             "a colon breaks the YAML frontmatter"
         );
         assert!(super::SKILL.lines().count() < 500);
+    }
+
+    #[test]
+    fn code_mode_section_is_the_whole_section() {
+        let section = super::code_mode_section();
+        assert!(section.starts_with("## Code Mode\n"), "{section}");
+        assert!(section.ends_with("`.timeout()`).\n"), "{section}");
+        assert!(!section.contains("\n## "));
     }
 
     #[test]

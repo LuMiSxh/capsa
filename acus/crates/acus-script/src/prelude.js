@@ -66,6 +66,7 @@ const __quote = (value) => {
 const __failed = (result, site) => {
   const error = new Error('command failed with exit code ' + result.code);
   error.code = result.code;
+  error.exitCode = result.code;
   error.text = result.text;
   error.stderr = result.text;
   error.result = result;
@@ -86,6 +87,8 @@ const __command = (promise, strict, site) => {
     },
     then(onFulfilled, onRejected) {
       const settled = promise.then((result) => {
+        // Not enumerable, so a printed result keeps its fields.
+        Object.defineProperty(result, 'exitCode', { value: result.code });
         if (strict && !result.ok) throw __failed(result, site);
         return result;
       });

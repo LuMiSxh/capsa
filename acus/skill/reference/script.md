@@ -24,6 +24,8 @@ earlier result in the code. Keep a step that needs your judgement as its own cal
 - `read`, `write`, `edit` and `fetch` replace Claude's Read, Write, Edit and WebFetch under the same
   permission rules. `$` obeys the `Bash(...)` rules and the acus guard.
 - `--check` parses the program and stops; nothing runs and nothing changes.
+- The `$` here is acus's, not the Code Mode REPL's: it has `.code` (also `.exitCode`), `.text()` and
+  `.nothrow()`, and no `.quiet()` or `.timeout()`.
 - `run()` and MCP imports were removed; `$` takes no options, while the CLI `acus run` keeps its
   flags. See [Common mistakes](#common-mistakes).
 
@@ -81,9 +83,9 @@ const found = (await $`test -f ${"src/a b.rs"}`.nothrow()).ok;
   each `'` in it is written `'\''`; numbers and booleans are stringified and quoted the same way.
   Spaces, `;`, `$`, backticks and quotes stay inside the one word. A `null`, `undefined`, object or
   array throws a `TypeError`. With no interpolation the command is the template text unchanged.
-- A nonzero exit rejects the tag with an `Error` carrying `.code`, `.text`, `.stderr` (the merged
+- A nonzero exit rejects the tag with an `Error` carrying `.code` (also `.exitCode`), `.text`, `.stderr` (the merged
   output) and `.result`; its hint names `.nothrow()`. `.nothrow()` resolves with the result instead,
-  `{kind: "run", ok: false, code, text}`. `.text()` resolves to the command's text, also after
+  `{kind: "run", ok: false, code, text}`; `.exitCode` reads the same as `.code`. `.text()` resolves to the command's text, also after
   `.nothrow()`, and lives on the call handle before the `await`. A guard refusal or another host
   error still throws with `.nothrow()`.
 - `$` takes no `tail`, `grep`, `drop`, `timeout` or `json` options; run the CLI `acus run`

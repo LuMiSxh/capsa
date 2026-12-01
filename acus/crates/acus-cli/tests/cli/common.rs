@@ -25,7 +25,9 @@ pub fn bin() -> Command {
         .env("XDG_STATE_HOME", state)
         .env("LOCALAPPDATA", state)
         .env("CLAUDE_CODE_SESSION_ID", session)
-        .env_remove("ACUS_DISABLE");
+        .env_remove("ACUS_DISABLE")
+        .env_remove("ACUS_CODE_MODE")
+        .env_remove("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE");
     c
 }
 

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `acus hook`: reads one hook event from stdin. `SessionStart` and `SubagentStart` print the
-//! core skill (`SessionStart` also names the repo's saved scripts); `PreToolUse`, and a Codex
+//! core skill, or the skill's Code Mode section in Code Mode (`SessionStart` also names the
+//! repo's saved scripts outside it); `PreToolUse`, and a Codex
 //! payload without an event, runs the guard; `UserPromptSubmit` and `PostToolUse` only record the
 //! session's permission mode; another event does nothing. `PreToolUse` records it too when the
 //! event carries one.
 
+use crate::code_mode;
 use crate::config::Config;
 use crate::guard_log;
 use crate::permission_mode;
@@ -49,7 +51,7 @@ pub fn run(a: &Args, cfg: &Config, config_problem: Option<&str>) -> Result<Outco
     let v: Value = serde_json::from_str(&text).unwrap_or_default();
     match v["hook_event_name"].as_str() {
         Some("SessionStart") => session_start(&v, cfg),
-        Some("SubagentStart") => subagent_start(),
+        Some("SubagentStart") => subagent_start(&v, cfg),
         Some("PreToolUse") | None => answer(v, cfg, config_problem),
         Some("UserPromptSubmit" | "PostToolUse") => {
             permission_mode::record(&v);
@@ -68,22 +70,37 @@ fn session_start(v: &Value, cfg: &Config) -> Result<Outcome> {
         acus_guard::hints::reset(&gcfg, session);
     }
     acus_guard::blocks::register(&gcfg, session);
-    outprint!("{}", crate::cmd_skill::CORE);
+    let code_mode = code_mode::active(v, cfg.guard.code_mode);
+    outprint!("{}", skill_text(code_mode));
+    // Saved scripts belong to `acus script`, which Code Mode leaves to the REPL.
     #[cfg(feature = "script")]
-    if let Some(line) = v["cwd"]
-        .as_str()
-        .and_then(|cwd| crate::cmd_script::scripts_here(cfg, Path::new(cwd)))
+    if !code_mode
+        && let Some(line) = v["cwd"]
+            .as_str()
+            .and_then(|cwd| crate::cmd_script::scripts_here(cfg, Path::new(cwd)))
     {
         outprint!("{line}\n");
     }
     Ok(Outcome::Found)
 }
 
-/// Prints the core skill as context for a SubagentStart, which does not see SessionStart output.
-fn subagent_start() -> Result<Outcome> {
+/// Returns the skill text a session starts with: the Code Mode section or the core skill.
+fn skill_text(code_mode: bool) -> &'static str {
+    if code_mode {
+        crate::cmd_skill::code_mode_section()
+    } else {
+        crate::cmd_skill::CORE
+    }
+}
+
+/// Prints the skill text as context for a SubagentStart, which does not see SessionStart output.
+fn subagent_start(v: &Value, cfg: &Config) -> Result<Outcome> {
     print_reply(&HookOutput {
         hook_event_name: "SubagentStart",
-        additional_context: Some(Cow::Borrowed(crate::cmd_skill::CORE)),
+        additional_context: Some(Cow::Borrowed(skill_text(code_mode::active(
+            v,
+            cfg.guard.code_mode,
+        )))),
         ..HookOutput::default()
     })?;
     Ok(Outcome::Found)
@@ -119,14 +136,19 @@ struct Reply<'a> {
     hook_specific_output: &'a HookOutput,
 }
 
-/// Answers a PreToolUse as the guard always has; a missing event (Codex) takes the same path.
+/// Answers a PreToolUse as the guard always has; a missing event (Codex) takes the same path. In
+/// Code Mode every call passes, since rewrites and refusals break the REPL's scripts.
 fn answer(mut v: Value, cfg: &Config, config_problem: Option<&str>) -> Result<Outcome> {
     let cwd = v["cwd"].as_str();
     let scope = Scope::new(cwd);
     let gcfg = guard_config(cfg);
     let session = v["session_id"].as_str().unwrap_or_default();
     let note = config_problem.and_then(|p| config_note(&gcfg, session, p, &cfg.path));
-    let decision = decide(&v, scope.as_ref(), cwd);
+    let decision = if code_mode::active(&v, cfg.guard.code_mode) {
+        Decision::Pass
+    } else {
+        decide(&v, scope.as_ref(), cwd)
+    };
     let blocked = matches!(decision, Decision::Verdict(Verdict::Deny(..)));
     let reply = match decision {
         Decision::Rewrite(rw) => {

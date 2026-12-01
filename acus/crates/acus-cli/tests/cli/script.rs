@@ -131,9 +131,14 @@ fn script_shell_nothrow_keeps_the_exit_code_and_stderr() {
     assert_eq!((code, out.as_str()), (0, "err\n"), "{err}");
     let (code, out, err) = script(
         &[],
-        "const r = await $`echo err >&2; exit 3`.nothrow();\nreturn [r.ok, r.code];",
+        "const r = await $`echo err >&2; exit 3`.nothrow();\nreturn [r.ok, r.code, r.exitCode];",
     );
-    assert_eq!((code, out.as_str()), (0, "[false,3]\n"), "{err}");
+    assert_eq!((code, out.as_str()), (0, "[false,3,3]\n"), "{err}");
+    let (code, out, err) = script(
+        &[],
+        "try { await $`exit 3`; } catch (e) { return [e.code, e.exitCode]; }",
+    );
+    assert_eq!((code, out.as_str()), (0, "[3,3]\n"), "{err}");
 }
 
 #[test]

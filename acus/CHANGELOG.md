@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- In Claude Code's Code Mode (the REPL) the guard passes every call: rewrites corrupted the output
+  scripts read, and refusals threw mid-script. `[guard] code_mode` (`auto`, `on`, `off`) and
+  `ACUS_CODE_MODE` select it; `auto` reads `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` or the `repl-mode`
+  record in the first 64 KiB of the session transcript, cached per session. `on` outside Code Mode
+  turns the guard off, including its secret and outside-repo checks.
+- The skill has a `## Code Mode` section: the REPL runs commands (`$`, `.exitCode`) and edits
+  (`edit()`, `write()`), and acus only navigates code through `$` with `--json`. In Code Mode
+  SessionStart and SubagentStart print that section instead of `CORE.md` (and no saved-scripts
+  note), so a worker no longer gets the core skill twice. `acus script`'s `$` and the REPL's are
+  documented as two dialects.
+- `acus script` `$` results and the error a failing `$` throws also carry `.exitCode`, the same
+  value as `.code`.
+
 ## [0.29.0]
 
 ### Added

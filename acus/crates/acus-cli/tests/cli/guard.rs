@@ -377,6 +377,70 @@ fn guard_answers_with_defaults_under_a_broken_config() {
     assert!(rewrite.contains("acus config error"), "{rewrite}");
 }
 
+/// In Code Mode the guard passes every call unchanged: no rewrite, no refusal, no hint.
+#[test]
+fn code_mode_passes_every_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "[guard]\ncode_mode = \"on\"\n").unwrap();
+    let big = dir.path().join("big.rs");
+    std::fs::write(&big, "fn f() {}\n".repeat(800)).unwrap();
+    for call in [
+        bash_call("s1", "cat src/a.rs"),
+        bash_call("s1", "git diff --stat"),
+        bash_call("s1", "sed -i 's/a/b/' src/a.rs"),
+        bash_call("s1", "grep -n foo src/a.rs"),
+        serde_json::json!({
+            "session_id": "s1",
+            "tool_name": "Read",
+            "tool_input": {"file_path": big.display().to_string()},
+        }),
+    ] {
+        assert_eq!(run_hook(&config, &["hook"], call.clone()), "", "{call}");
+    }
+}
+
+/// `auto` follows `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`, and without it the transcript's
+/// `repl-mode` record, even when `SessionStart` ran before Claude Code wrote that record.
+#[test]
+fn code_mode_auto_follows_the_env_flag_and_the_transcript() {
+    let proj = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/proj"));
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    let cfg = config.display().to_string();
+    let hook = |input: serde_json::Value, flag: Option<&str>| {
+        let mut env = vec![("ACUS_CONFIG", cfg.as_str())];
+        env.extend(flag.map(|f| ("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", f)));
+        let (code, out, err) = acus_in_env(proj, &["hook"], &input.to_string(), &env);
+        assert_eq!(code, 0, "{err}");
+        out
+    };
+    // Cache files outlive a test run, so the session id is unique per run.
+    let session = dir.path().file_name().unwrap().to_str().unwrap().to_owned();
+    let cat = |s: &str| bash_call(s, "cat src/a.rs");
+    assert_eq!(hook(cat(&format!("{session}-env")), Some("1")), "");
+    assert!(hook(cat(&format!("{session}-off")), Some("0")).contains("updatedInput"));
+
+    let transcript = dir.path().join("t.jsonl");
+    std::fs::write(&transcript, "{\"type\":\"user\"}\n").unwrap();
+    let path = transcript.display().to_string();
+    let start = serde_json::json!({
+        "hook_event_name": "SessionStart",
+        "session_id": session,
+        "source": "startup",
+        "transcript_path": path,
+    });
+    assert!(hook(start, None).starts_with("# acus"));
+    std::fs::write(
+        &transcript,
+        "{\"type\":\"user\"}\n{\"type\":\"repl-mode\",\"replMode\":true}\n",
+    )
+    .unwrap();
+    let mut call = cat(&session);
+    call["transcript_path"] = path.into();
+    assert_eq!(hook(call, None), "");
+}
+
 /// `acus hook` dispatches on `hook_event_name`: `SessionStart` prints the skill, an event the
 /// guard does not handle prints nothing, and no event (Codex) still runs the guard.
 #[test]
@@ -437,6 +501,34 @@ fn hook_gives_a_subagent_the_core_skill() {
         hook["additionalContext"].as_str().unwrap(),
         include_str!("../../../../skill/CORE.md")
     );
+}
+
+/// In Code Mode SessionStart and SubagentStart print the skill's Code Mode section, not the core
+/// skill and not the saved-scripts note.
+#[test]
+fn hook_prints_the_code_mode_section_in_code_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "[guard]\ncode_mode = \"on\"\n").unwrap();
+    let session = run_hook(
+        &config,
+        &["hook"],
+        serde_json::json!({
+            "hook_event_name": "SessionStart",
+            "session_id": "s1",
+            "source": "startup",
+        }),
+    );
+    assert!(session.starts_with("## Code Mode\n"), "{session}");
+    assert!(!session.contains("acus patch <<"), "{session}");
+    assert!(session.trim_end().ends_with("`.timeout()`)."), "{session}");
+    let sub = run_hook(
+        &config,
+        &["hook"],
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_type": "Explore"}),
+    );
+    let v: serde_json::Value = serde_json::from_str(&sub).unwrap();
+    assert_eq!(v["hookSpecificOutput"]["additionalContext"], session);
 }
 
 /// Claude Code and Codex parse the hook's bytes, so each reply shape is pinned as the exact line

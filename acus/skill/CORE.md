@@ -7,7 +7,7 @@ await $`cargo test`.nothrow();
 JS
 ```
 
-- In a Code Mode session (`REPL`), use the REPL for 2+ planned calls; otherwise use `acus script`.
+- In a Code Mode session (`REPL`), follow `## Code Mode` below: the REPL runs commands and edits, and acus only navigates.
 
 | Instead of                                               | Run                                                                                    |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
