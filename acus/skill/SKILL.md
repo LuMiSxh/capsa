@@ -33,6 +33,8 @@ print(o, s, f);
 JS
 ```
 
+- In a Code Mode session (`REPL`), use the REPL for 2+ planned calls; otherwise use `acus script`.
+
 Plan 2+ calls as one script: a later call can take an earlier result with `await`, and the code can branch on it. Keep a step that needs your judgement as its own call. `acus script --check` parses without running. Saved scripts are ES modules with `description`, `params` and a default function; `save` needs `--note`. Details: [script](reference/script.md).
 
 ```bash

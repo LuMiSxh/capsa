@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The skill sends 2+ planned calls in a Code Mode session to the `REPL` tool and keeps
+  `acus script` for agents and surfaces without Code Mode and for saved scripts. `CORE.md`
+  carries the same split; the skill evals cover the Code Mode phrasing and the fallback.
+
 ## [0.28.0]
 
 ### Added

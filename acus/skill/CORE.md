@@ -7,6 +7,8 @@ await run('cargo test', {tail: 40})
 JS
 ```
 
+- In a Code Mode session (`REPL`), use the REPL for 2+ planned calls; otherwise use `acus script`.
+
 | Instead of                                               | Run                                                                                    |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | independent acus commands, no logic                      | `acus batch <<'EOF'`: one acus command per line, in parallel, no JS                    |
@@ -24,7 +26,6 @@ JS
 - A script used twice: `acus script save NAME`; run `acus script NAME key=value`.
 - Cap every call: `find --max-hits 20`, `--block --head 80`, `outline --max-lines 200`, `show --head N`, `diff --stat` before `-p`; raise only to edit.
 - Limit `acus run` output: `--tail N`, `--grep RE`, `--drop RE`.
-- No prose before a tool call unless required.
 
 ```bash
 acus patch <<'PATCH'
