@@ -32,9 +32,11 @@ subagents cost. For the main agent only; subagents do not run it.
 | Requests before and after a UTC date, with the change                                                 | `census usage --compare 2026-10-01`     |
 | Expected cost by weekday, hour or reset cycle                                                         | `census usage --by weekday`             |
 | Only recent days or one working directory                                                             | `census usage --days 7 --project capsa` |
+| opencode's legacy JSON storage (not its current SQLite sessions)                                      | `census usage --opencode-dir DIR`       |
 | Fewer rows or stable JSON                                                                             | `census usage --top 5 --json`           |
 
-Every command takes `--json`. Exit 1 means no data yet, not an error.
+Every command takes `--json`. Exit 1 means no data yet, not an error. opencode keeps current
+sessions in SQLite, which census does not read; `census self doctor` reports the paths.
 
 ## Examples
 

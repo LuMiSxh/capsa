@@ -8,6 +8,8 @@ line records, and the limit windows and the budget month (`census limits`). `cen
 main agent when a context, limit or daily-budget level is crossed, and at `SessionStart` points it
 at the report commands for usage history. `census self` installs the skill and wires `settings.json`
 (`self setup`), edits the config (`self config`), and updates and uninstalls the binary.
+`census self doctor` also reports opencode's config and data paths, and warns when opencode keeps
+its sessions in SQLite, which census does not read.
 
 ## Layout
 
@@ -17,9 +19,11 @@ Paths are relative to `census/`. census depends on `capsa-core` only, never on a
   including the `--guard` and `--scripts` readers for acus's `guard.jsonl` and `script.jsonl`, and
   `--by`), `cmd_context.rs`,
   `cmd_session.rs`, `cmd_statusline.rs`, `cmd_prune.rs`, `cmd_limits.rs` (the plan and budget views),
-  `cmd_hook.rs` (stdin cap, 150 ms limits deadline, printing), `cmd_self.rs` (`self
+  cmd_hook.rs (stdin cap, 150 ms limits deadline, printing), `cmd_self.rs` (`self
 skill|setup|config|doctor|update|uninstall`; update and uninstall need feature `cmd-update`, on by
-  default), `cmd_doctor.rs` (`self doctor`).
+  default).
+- `src/cmd_doctor.rs`: `self doctor`. Its `harness` group reports opencode's config and data paths
+  and the SQLite gap; its `skill` group reports the Claude Code and opencode skills.
 - `src/cmd_config.rs`: `census self config`, which shows and sets the config.
 - `src/config.rs`: `config.toml` in the census config directory, read through `capsa_core::config`:
   `mode` (`plan` or `budget`), the
@@ -37,14 +41,16 @@ skill|setup|config|doctor|update|uninstall`; update and uninstall need feature `
   five-hour summary, `clock.rs` the calendar and `when`, `month.rs` the budget month and today's
   spend, `daily.rs` the daily limit of the budget mode, `error.rs`, `tests.rs`.
 - `src/usage/`: transcript analytics. `mod.rs` builds the report and lists the `*.jsonl` files,
-  `claude.rs` and `codex.rs` parse transcripts, `guard.rs` and `script.rs` read acus's
+  `claude.rs` and `codex.rs` parse transcripts, `opencode.rs` reads opencode's legacy JSON
+  storage, `guard.rs` and `script.rs` read acus's
   `guard.jsonl` and `script.jsonl`, `follow.rs` derives the follow rate of each guard rule and kind,
   `output.rs` owns the output, cache-gap and context buckets, `returns.rs` the subagent returns,
   `skills.rs` the skill use, `bulletin.rs` writes census's own status bulletin, `tools/` classifies
   tool calls (`classify.rs` rules, `codex.rs` arguments, `pipelines.rs` parsing, `shape.rs`
   grouping), `prices/` holds the list prices (see Gotchas), `merge/` folds the files into the
-  report (`agents.rs` summarises the subagent spawns), `handback.rs` counts hand-backs, `read.rs`
-  reads files in parallel, `time.rs` does dates and ISO weeks.
+  report (`agents.rs` summarises the subagent spawns), `handback.rs` counts hand-backs, `files.rs`
+  selects the roots and resolves the roles, `read.rs` reads files in parallel, `time.rs` does dates
+  and ISO weeks.
 - `src/usage_views/`: the table views of `census usage` (`--by`, `--agents`, `--handbacks`,
   `--compare`, `--tools`, `--output`, `--cache`, `--returns`, `--skills`), one module each, and the
   formatting helpers the report commands share (`k`, `usd`, `money`, `rate`) in `mod.rs`.
@@ -107,6 +113,11 @@ Shared rules: see root AGENTS.md.
 - The session is `--session`, then `CLAUDE_CODE_SESSION_ID`, then `CLAUDE_SESSION_ID`, then the
   newest main transcript whose recorded directory is the current one, an ancestor or a descendant.
   Subagent transcripts are never chosen.
+- opencode support is read-only and partial on purpose: `census usage --opencode-dir` reads the
+  legacy `storage/session` and `storage/message` JSON files for session and token usage, but not
+  tool calls or spawns, and doctor reports the current SQLite `opencode.db` rather than opening it.
+  Do not add a SQLite dependency for this; the schema and the gap are stated in the README and the
+  doctor output.
 
 ## Gotchas
 
@@ -114,6 +125,10 @@ Shared rules: see root AGENTS.md.
   expected to be ignored.
 - The guard log is in acus's state directory, not its config directory. `CLAUDE_CONFIG_DIR` moves
   the transcripts and the settings that the threshold reads.
+- opencode's global config is `~/.config/opencode`; its current data is SQLite. The skill target and
+  `self setup` use the conventional `~/.config/opencode`, while doctor reports the effective
+  `OPENCODE_CONFIG_DIR`/`XDG_CONFIG_HOME` path. `self setup` installs the skill for Codex and
+  opencode only when their agent directories exist.
 - `census prune` never removes raw ledger rows: the 8-day windows need them.
 - Budget mode: `daily_limit_usd` unset means `auto`, the daily share of what is left of the monthly
   budget. `daily_thresholds` (50, 80 and 100 % by default) are announced by the hook once per local

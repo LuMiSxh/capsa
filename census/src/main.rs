@@ -34,7 +34,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Token, cost and tool-call statistics from Claude Code and Codex transcripts.
+    /// Token, cost and tool-call statistics from Claude Code and Codex transcripts, and
+    /// opencode's legacy JSON storage.
     Usage(cmd_usage::Args),
     /// Context size of the current session against its auto-compaction threshold.
     Context(cmd_context::Args),

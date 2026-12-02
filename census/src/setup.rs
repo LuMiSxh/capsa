@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! `census self setup`: installs the skill, then adds census's statusLine and hooks to Claude Code's
-//! `settings.json`. Entries in the bare form stay as they are; census's other forms are replaced.
-//! The file is written only when
+//! `census self setup`: installs the skill, then adds census's statusLine and hooks to Claude
+//! Code's `settings.json`. The skill goes to Claude Code, and to Codex and opencode when their
+//! agent directories exist. Entries in the bare form stay as they are; census's other forms are
+//! replaced. The file is written only when
 //! something changes, and the old one is copied to `settings.json.bak` first. The settings file and
 //! the skill are handled by `capsa_core`; census only decides which entries it owns.
 
@@ -15,6 +16,7 @@ use capsa_core::hint::ResultExt;
 use capsa_core::hooks::{Agent, HookFile, HookSpec, StatusLineSpec, StatusLineState};
 use capsa_core::skill::{self, SkillState, Target};
 use serde::Serialize;
+use std::path::Path;
 
 /// The binary's name, as the commands in settings.json name it.
 pub const TOOL: &str = "census";
@@ -78,21 +80,35 @@ struct Report {
     items: Vec<Item>,
 }
 
+/// The harnesses whose skill directory setup writes: Claude Code always, since its settings are
+/// wired here, and Codex and opencode when their agent directories exist.
+fn skill_targets(home: &Path) -> Vec<Target> {
+    let mut targets = vec![Target::Claude];
+    targets.extend(
+        [Target::Codex, Target::Opencode]
+            .into_iter()
+            .filter(|target| target.present(home)),
+    );
+    targets
+}
+
 /// Installs the skill and wires census into the settings, then prints what it did.
 pub fn run(a: &Args, out: &Out) -> Result<Outcome> {
     let home = std::env::home_dir().context("no home directory")?;
     let mut file = HookFile::open(Agent::ClaudeCode).hinted()?;
     let before = file.value().clone();
-    let skill_step = if skill::state(&home, &SKILL, Target::Claude) == SkillState::Current {
-        Step::Set
-    } else {
-        Step::Install
-    };
+    let targets = skill_targets(&home);
+    let current = targets
+        .iter()
+        .all(|target| skill::state(&home, &SKILL, *target) == SkillState::Current);
+    let skill_step = if current { Step::Set } else { Step::Install };
     let mut steps = vec![("skill".to_owned(), skill_step.text(a.dry_run))];
     steps.extend(wire(&mut file, a.force, a.dry_run));
     if !a.dry_run {
         if skill_step.writes() {
-            skill::install(&home, &SKILL, Target::Claude).hinted()?;
+            for target in targets {
+                skill::install(&home, &SKILL, target).hinted()?;
+            }
         }
         if *file.value() != before {
             file.write().hinted()?;

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- opencode support in `census self doctor`: a `harness` group reports opencode's global config and
+  data paths, warns when sessions are in the SQLite `opencode.db`, and the `skill` group reports
+  whether census's skill is installed. `census self skill --install --target opencode` writes
+  `~/.config/opencode/skills/census`, and `--target all` now includes opencode.
+- `census usage --opencode-dir DIR` reads opencode's legacy JSON storage (`storage/session` and
+  `storage/message`) for session, token and prompt statistics. Current opencode versions keep
+  sessions in SQLite, which census does not read; doctor names the database so the gap is visible.
+
+### Changed
+
+- `census self setup` installs the skill for Claude Code, and for Codex and opencode when their
+  agent directories exist.
+
 ## [0.11.0]
 
 ### Added

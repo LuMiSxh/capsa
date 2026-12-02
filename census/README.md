@@ -3,7 +3,7 @@
 
 # census
 
-**Usage analytics for Claude Code and Codex.** Tokens, cost, tool calls and subagent roles from the session transcripts, plus context awareness, subscription limits and API budgets for the running session.
+**Usage analytics for Claude Code and Codex, plus opencode's legacy JSON storage.** Tokens, cost, tool calls and subagent roles from the session transcripts, plus context awareness, subscription limits and API budgets for the running session.
 
 [![Rust 1.100+](https://img.shields.io/badge/Rust-1.100%2B-9c7ae8?style=flat-square&labelColor=23252a)](https://www.rust-lang.org/)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-9c7ae8?style=flat-square&labelColor=23252a)
@@ -30,11 +30,11 @@ Build from source, with the stable toolchain set in `rust-toolchain.toml` (see [
 
 ## Commands
 
-`census <command>` prints its report to stdout. It reads `~/.claude/projects` and `~/.codex/sessions` (or `CLAUDE_CONFIG_DIR` and `CODEX_HOME`).
+`census <command>` prints its report to stdout. It reads `~/.claude/projects` and `~/.codex/sessions` (or `CLAUDE_CONFIG_DIR` and `CODEX_HOME`), plus opencode's legacy JSON storage (`~/.local/share/opencode/storage` or `--opencode-dir`).
 
 | Command                                                       | What it does                                                                                                     |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `census usage`                                                | Token, cost and tool-call statistics from the transcripts; options below                                         |
+| `census usage`                                                | Token, cost and tool-call statistics from the transcripts and opencode's legacy JSON storage; options below                                         |
 | `census context [--session ID]`                               | Context tokens against the compaction threshold, the share used and the tokens left                              |
 | `census session [--session ID]`                               | Duration, requests, subscription cost, API spend per provider, subagents per role, context and compactions                                            |
 | `census limits`                                               | The two subscription windows (plan mode) or the month's spend against the budget (budget mode); see Limits and Budget mode |
@@ -43,7 +43,7 @@ Build from source, with the stable toolchain set in `rust-toolchain.toml` (see [
 | `census hook`                                                 | Claude Code hook for `UserPromptSubmit` and `PostToolUse`; see Hook                                              |
 | `census self …`                                               | Skill, setup, config, doctor, update and uninstall; see Self                                                     |
 
-`census usage` options: `--days N` (transcripts modified in the last N days), `--project TEXT` (sessions whose working directory contains TEXT), `--top N` (rows per table, default 10), `--claude-dir DIR`, `--codex-dir DIR`, `--tools` (how agents search, read, edit and build, with the p50, p90 and largest result size per category), `--misses` (with `--tools`: the most frequent commands of the categories that bypass acus, with the calls that ran unguarded, the intercepted calls and result characters), `--guard` (`acus guard` decisions per rule and the escaped calls, from acus's `guard.jsonl`), `--scripts` (the runs of saved `acus script` scripts per name and scope, and the inline runs, from acus's `script.jsonl`), `--agents` (one row per role: spawns, models, requests, cost, cache hit rate, cache rewrites), `--handbacks` (spawns per ISO week and the hand-back heuristic), `--compare YYYY-MM-DD` (the report before and after a UTC date), `--by weekday|hour|cycle` (expected cost per bucket, see Limits).
+`census usage` options: `--days N` (transcripts modified in the last N days), `--project TEXT` (sessions whose working directory contains TEXT), `--top N` (rows per table, default 10), `--claude-dir DIR`, `--codex-dir DIR`, `--opencode-dir DIR` (opencode's data directory; only its legacy JSON storage is read), `--tools` (how agents search, read, edit and build, with the p50, p90 and largest result size per category), `--misses` (with `--tools`: the most frequent commands of the categories that bypass acus, with the calls that ran unguarded, the intercepted calls and result characters), `--guard` (`acus guard` decisions per rule and the escaped calls, from acus's `guard.jsonl`), `--scripts` (the runs of saved `acus script` scripts per name and scope, and the inline runs, from acus's `script.jsonl`), `--agents` (one row per role: spawns, models, requests, cost, cache hit rate, cache rewrites), `--handbacks` (spawns per ISO week and the hand-back heuristic), `--compare YYYY-MM-DD` (the report before and after a UTC date), `--by weekday|hour|cycle` (expected cost per bucket, see Limits).
 
 Output is agent text by default. `--human` adds colour on a terminal, `--json` prints the report as JSON, and `--format agent|human|json` is the same choice. `NO_COLOR` turns colour off. Exit codes are 0 for results, 1 for nothing found and 2 for an error; `census hook` always exits 0.
 
@@ -56,6 +56,10 @@ Each request is billed to the provider of its model: `anthropic` (the Claude sub
 A thread is one transcript file: the main session or one subagent. Cache hit rate is `cache_read / (input + cache_read + cache writes)`. A cache write after a gap longer than the TTL (1 hour in the main thread, 5 minutes in a subagent) is an expired-cache rewrite; a write within the TTL whose cache writes are over half the context is an unexpected bust. The first request after a compaction (its context under half the previous request's, or a compact boundary before it) that writes cache counts as a compaction, apart from both. `<synthetic>` messages (aborts and errors) are not requests.
 
 A hand-back is a senior-worker spawn that starts within 30 minutes after a worker spawn of the same session ended (or started, if its end is unknown). The rate is hand-backs per worker spawn, per ISO week of the spawn's start. `--compare` splits requests at midnight UTC of the date.
+
+## opencode
+
+`census self doctor` reports opencode's global config (`~/.config/opencode`, or `OPENCODE_CONFIG_DIR`) and data (`~/.local/share/opencode`, or `$XDG_DATA_HOME/opencode`) paths. Current opencode versions keep sessions in SQLite at `~/.local/share/opencode/opencode.db` (`OPENCODE_DB` overrides it); census does not read that database. `census usage` reads opencode's legacy `storage/` JSON layout when it is still present, covering session and message token usage and prompts; tool-call and spawn breakdowns stay on Claude Code and Codex. `census self skill --install --target opencode` writes the skill to `~/.config/opencode/skills/census`. Doctor warns when it finds the SQLite database so the gap is visible.
 
 ## Billing
 
@@ -123,14 +127,14 @@ An entry that runs census in another form (an absolute or quoted path, `.exe`, o
 
 ## Self
 
-`census self <action>` manages census itself. `census self setup` and `census self skill --install` install the skill as `~/.claude/skills/census/SKILL.md`.
+`census self <action>` manages census itself. `census self setup` and `census self skill --install` install the skill as `~/.claude/skills/census/SKILL.md`; `--target codex` writes `~/.agents/skills/census/SKILL.md` and `--target opencode` writes `~/.config/opencode/skills/census/SKILL.md`. `self setup` also writes Codex and opencode when their agent directories exist.
 
 | Command                                                             | What it does                                                                                                         |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `census self skill [--install]`                                     | Prints the skill for the main agent; `--install` writes it                                                           |
-| `census self setup [--dry-run] [--force]`                           | Installs the skill, then wires the statusLine and hooks into `settings.json` (see Hook)                              |
+| `census self skill [--install] [--target claude\|codex\|opencode\|all]` | Prints the skill for the main agent; `--install` writes it to the target's directory (see Self)                 |
+| `census self setup [--dry-run] [--force]`                           | Installs the skill for Claude Code, and for Codex and opencode when present, then wires the statusLine and hooks into `settings.json` (see Hook)                              |
 | `census self config [show]`, `census self config set <key> <value>` | Shows or sets `mode plan\|budget`, the monthly budget, the daily limit and `billing` (see Billing and Budget mode); `--json` for the document |
-| `census self doctor [--json\|--human\|--agent]`                     | Checks the binary, config, skill, hooks, state files and hook log, one line per check; exit 1 when a check fails, warnings do not |
+| `census self doctor [--json\|--human\|--agent]`                     | Checks the binary, config, opencode paths, skills, hooks, state files and hook log, one line per check; exit 1 when a check fails, warnings do not |
 | `census self update [--check\|--force]`                             | Replaces the binary with the latest release, then reinstalls the skill                                               |
 | `census self uninstall [--dry-run]`                                 | Removes the skill, then the binary; settings entries stay                                                            |
 

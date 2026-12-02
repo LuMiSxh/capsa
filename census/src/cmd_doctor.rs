@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! `census self doctor`: checks the install, config, skill, hooks and state files. Exit 1 when a
-//! check fails; warnings do not change the exit code.
+//! `census self doctor`: checks the install, config, opencode paths, skills, hooks and state files.
+//! Exit 1 when a check fails; warnings do not change the exit code.
 
 use crate::cmd_self::SKILL;
 use crate::out::Out;
@@ -16,6 +16,7 @@ use capsa_core::exit::Outcome;
 use capsa_core::hint::ResultExt;
 use capsa_core::hooks::{Agent, HookFile, StatusLineState};
 use capsa_core::log::{self, Level};
+use capsa_core::opencode;
 use capsa_core::render::{Check, Doctor, Group, Status};
 use capsa_core::skill::{self, SkillState, Target, installed_target};
 #[cfg(feature = "cmd-update")]
@@ -43,6 +44,7 @@ pub fn run(out: &Out, fix: bool) -> Result<Outcome> {
     let groups = vec![
         install_group(),
         config_group(),
+        harness_group(),
         skill_group(&home, &settings),
         hooks_group(&settings),
         state_group(),
@@ -141,50 +143,107 @@ fn config_group() -> Group {
     }
 }
 
+fn harness_group() -> Group {
+    let config = opencode::config_dir();
+    let data = opencode::data_dir();
+    let db = opencode::db_path();
+    let storage = opencode::storage_dir();
+    let config_check = if config.is_dir() {
+        ok("opencode config", config.display().to_string())
+    } else {
+        ok(
+            "opencode config",
+            format!("{} (not installed)", config.display()),
+        )
+    };
+    let data_check = if db.is_file() && storage.is_dir() {
+        check(
+            "opencode data",
+            Status::Warn,
+            format!(
+                "{} is SQLite and is not read; legacy JSON at {} is read",
+                db.display(),
+                storage.display()
+            ),
+            None,
+        )
+    } else if db.is_file() {
+        check(
+            "opencode data",
+            Status::Warn,
+            format!(
+                "{} is SQLite; census does not read opencode sessions",
+                db.display()
+            ),
+            None,
+        )
+    } else if storage.is_dir() {
+        ok(
+            "opencode data",
+            format!(
+                "{} (legacy JSON storage, read by census usage)",
+                storage.display()
+            ),
+        )
+    } else {
+        ok("opencode data", format!("{} (no sessions)", data.display()))
+    };
+    Group {
+        name: "harness",
+        checks: vec![config_check, data_check],
+    }
+}
+
 fn skill_group(home: &Path, settings: &Path) -> Group {
     let mut checks = Vec::new();
     // The settings file sits in Claude Code's config dir, which is the agent home for Claude.
     if let Some(claude_home) = settings.parent() {
-        checks.push(skill_check(home, claude_home));
+        checks.push(skill_check(
+            home,
+            Target::Claude,
+            "claude skill",
+            claude_home,
+        ));
     }
+    checks.push(skill_check(
+        home,
+        Target::Opencode,
+        "opencode skill",
+        &opencode::config_dir_in(home),
+    ));
     Group {
         name: "skill",
         checks,
     }
 }
 
-/// The skill, reported only when Claude Code's home exists, so a missing skill for an agent the
-/// user does not run is no warning.
-fn skill_check(home: &Path, claude_home: &Path) -> Check {
-    let dirs = Target::Claude
+/// The skill, reported only when the agent's home exists, so a missing skill for an agent the user
+/// does not run is no warning.
+fn skill_check(home: &Path, target: Target, name: &'static str, agent_home: &Path) -> Check {
+    let dirs = target
         .dirs(home, TOOL)
         .iter()
-        .map(|d| d.display().to_string())
+        .map(|dir| dir.display().to_string())
         .collect::<Vec<_>>()
         .join(", ");
-    match skill::state(home, &SKILL, Target::Claude) {
-        SkillState::Current => check(
-            "claude skill",
-            Status::Ok,
-            format!("current in {dirs}"),
-            None,
-        ),
+    match skill::state(home, &SKILL, target) {
+        SkillState::Current => check(name, Status::Ok, format!("current in {dirs}"), None),
         SkillState::Outdated => check(
-            "claude skill",
+            name,
             Status::Warn,
             format!("outdated in {dirs}"),
             Some("run census self setup"),
         ),
-        SkillState::Missing if claude_home.is_dir() => check(
-            "claude skill",
+        SkillState::Missing if agent_home.is_dir() => check(
+            name,
             Status::Warn,
             format!("not installed in {dirs}"),
             Some("run census self setup"),
         ),
         SkillState::Missing => check(
-            "claude skill",
+            name,
             Status::Ok,
-            format!("not installed; {} does not exist", claude_home.display()),
+            format!("not installed; {} does not exist", agent_home.display()),
             None,
         ),
     }
@@ -286,6 +345,14 @@ fn hook_error_check(file: &Path) -> Check {
 fn repair(home: &Path, settings: &Path) -> Result<Vec<Check>> {
     let mut fixed = Vec::new();
     fixed.extend(repair_skill(home, &SKILL, Target::Claude, "claude skill")?);
+    if Target::Opencode.present(home) {
+        fixed.extend(repair_skill(
+            home,
+            &SKILL,
+            Target::Opencode,
+            "opencode skill",
+        )?);
+    }
     fixed.extend(repair_settings(home, settings)?);
     Ok(fixed)
 }

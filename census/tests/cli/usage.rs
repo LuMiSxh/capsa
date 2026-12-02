@@ -266,6 +266,43 @@ fn usage_misses_counts_only_calls_the_guard_let_run() {
 }
 
 #[test]
+fn usage_reads_opencode_legacy_json_storage() {
+    let home = Scratch::new("cli-usage-opencode");
+    home.write(
+        "opencode/storage/session/p1/s1.json",
+        r#"{"id":"s1","directory":"/work/app","time":{"created":10,"updated":20}}"#,
+    );
+    home.write(
+        "opencode/storage/message/s1/u1.json",
+        r#"{"id":"u1","role":"user","time":{"created":11}}"#,
+    );
+    home.write(
+        "opencode/storage/message/s1/a1.json",
+        r#"{"id":"a1","role":"assistant","time":{"created":12},
+            "modelID":"claude-sonnet-5-5",
+            "tokens":{"input":100,"output":10,"reasoning":0,
+                "cache":{"read":50,"write":5}}}"#,
+    );
+    let dir = home.path().join("opencode");
+    let dir = dir.to_str().expect("utf-8 path");
+    let out = census(
+        home.path(),
+        home.path(),
+        &["--json", "usage", "--opencode-dir", dir],
+        "",
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("census prints JSON");
+    assert_eq!(doc["sessions"][0]["agent"], "opencode");
+    assert_eq!(doc["sessions"][0]["id"], "s1");
+    assert_eq!(doc["sessions"][0]["tokens"]["input"], 100);
+    assert_eq!(doc["sessions"][0]["tokens"]["cache_read"], 50);
+    assert_eq!(doc["sessions"][0]["tokens"]["cache_write_5m"], 5);
+    assert_eq!(doc["sessions"][0]["prompts"], 1);
+}
+
+#[test]
 fn usage_provider_refuses_a_name_the_price_table_and_the_config_do_not_know() {
     let home = Scratch::new("cli-unknown-provider");
     let out = census(

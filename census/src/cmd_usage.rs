@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! `census usage`: token, cost and tool-call statistics from agent transcripts.
+//! `census usage`: token, cost and tool-call statistics from agent transcripts and opencode's
+//! legacy JSON storage.
 
 use crate::now_secs;
 use crate::out::Out;
@@ -47,6 +48,10 @@ pub struct Args {
     /// Codex sessions dir (default ~/.codex/sessions).
     #[arg(long, value_parser = capsa_core::cli::home::<PathBuf>)]
     codex_dir: Option<PathBuf>,
+    /// opencode data dir (default ~/.local/share/opencode); reads its legacy JSON storage, not
+    /// the current SQLite database.
+    #[arg(long, value_parser = capsa_core::cli::home::<PathBuf>)]
+    opencode_dir: Option<PathBuf>,
     /// Count how agents search, read, edit and build (acus vs grep, sed, python, built-in tools).
     #[arg(long)]
     tools: bool,
@@ -142,6 +147,7 @@ pub fn run(a: Args, out: &Out) -> Result<Outcome> {
     let opts = UsageOpts {
         claude_root: a.claude_dir,
         codex_root: a.codex_dir,
+        opencode_root: a.opencode_dir,
         days: a.days,
         project: a.project,
         provider: a.provider,

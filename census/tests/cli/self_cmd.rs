@@ -35,7 +35,9 @@ fn doctor_is_one_json_value_and_exits_1_only_when_a_check_fails() {
         .collect();
     assert_eq!(
         groups,
-        ["install", "config", "skill", "hooks", "state", "interop"]
+        [
+            "install", "config", "harness", "skill", "hooks", "state", "interop"
+        ]
     );
 
     home.write(CONFIG_FILE, "mode = \"budget");
@@ -53,7 +55,7 @@ fn doctor_lists_the_sibling_tools_in_an_ok_interop_group() {
     let cwd = home.path().to_path_buf();
     let out = census(home.path(), &cwd, &["self", "doctor", "--json"], "", &[]);
     let v: Value = serde_json::from_slice(&out.stdout).expect("doctor --json is one value");
-    let interop = &v["groups"][5];
+    let interop = &v["groups"][6];
     assert_eq!(interop["name"], "interop");
     let checks = interop["checks"].as_array().expect("interop checks");
     let names: Vec<&str> = checks
@@ -217,7 +219,7 @@ fn doctor_fix_keeps_a_status_line_census_does_not_own() {
         .map(|c| c["name"].as_str().expect("check name"))
         .collect();
     assert!(!names.contains(&"statusLine"), "{names:?}");
-    assert_eq!(v["groups"][3]["checks"][0]["status"], "warn");
+    assert_eq!(v["groups"][4]["checks"][0]["status"], "warn");
     let settings = home.path().join("claude/settings.json");
     let written: Value =
         serde_json::from_str(&std::fs::read_to_string(&settings).expect("settings")).expect("json");
@@ -254,10 +256,11 @@ fn uninstall_dry_run_prints_one_json_value_and_removes_nothing() {
 
 #[test]
 fn skill_target_selects_the_agent_dirs() {
-    for (target, claude, codex) in [
-        ("claude", true, false),
-        ("codex", false, true),
-        ("all", true, true),
+    for (target, claude, codex, opencode) in [
+        ("claude", true, false, false),
+        ("codex", false, true, false),
+        ("opencode", false, false, true),
+        ("all", true, true, true),
     ] {
         let home = Scratch::new(&format!("cli-skill-{target}"));
         let cwd = home.path().to_path_buf();
@@ -277,7 +280,52 @@ fn skill_target_selects_the_agent_dirs() {
         let written = |dir: &str| home.path().join(dir).join("SKILL.md").is_file();
         assert_eq!(written(".claude/skills/census"), claude, "{target}");
         assert_eq!(written(".agents/skills/census"), codex, "{target}");
+        assert_eq!(
+            written(".config/opencode/skills/census"),
+            opencode,
+            "{target}"
+        );
     }
+}
+
+#[test]
+fn doctor_reports_opencode_paths_and_the_sqlite_gap() {
+    let home = Scratch::new("cli-doctor-opencode");
+    let cwd = home.path().to_path_buf();
+    let config = home.path().join(".config/opencode");
+    let config_str = config.to_str().expect("utf-8 path");
+    home.write(".config/opencode/opencode.json", "{}\n");
+    home.write("data/opencode/opencode.db", "");
+    let extra = [("OPENCODE_CONFIG_DIR", config_str)];
+
+    let out = census(home.path(), &cwd, &["self", "doctor", "--json"], "", &extra);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let v: Value = serde_json::from_slice(&out.stdout).expect("doctor --json is one value");
+    let checks = v["groups"][2]["checks"].as_array().expect("harness checks");
+    assert_eq!(checks[0]["name"], "opencode config");
+    assert_eq!(checks[0]["status"], "ok");
+    assert!(
+        checks[0]["detail"]
+            .as_str()
+            .is_some_and(|d| d == config_str)
+    );
+    assert_eq!(checks[1]["name"], "opencode data");
+    assert_eq!(checks[1]["status"], "warn");
+    assert!(
+        checks[1]["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("opencode.db") && d.contains("SQLite")),
+        "{}",
+        checks[1]
+    );
+    let skill = v["groups"][3]["checks"]
+        .as_array()
+        .expect("skill checks")
+        .iter()
+        .find(|c| c["name"] == "opencode skill")
+        .expect("the opencode skill check");
+    assert_eq!(skill["status"], "warn");
+    assert_eq!(skill["hint"], "run census self setup");
 }
 
 #[test]

@@ -63,7 +63,7 @@ struct SkillArgs {
     /// Write SKILL.md to the skill directory of --target instead of printing it.
     #[arg(long)]
     install: bool,
-    /// The agent whose skill directory --install writes to: claude, codex or all.
+    /// The agent whose skill directory --install writes to: claude, codex, opencode or all.
     #[arg(long, value_enum, default_value_t = Target::Claude, requires = "install")]
     target: Target,
 }

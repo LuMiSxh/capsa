@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Token and tool-call analytics over Claude Code (`~/.claude/projects`) and Codex
-//! (`~/.codex/sessions`) JSONL transcripts.
+//! Token and tool-call analytics over Claude Code (`~/.claude/projects`), Codex
+//! (`~/.codex/sessions`) and opencode's legacy JSON storage (`~/.local/share/opencode/storage`).
 
 mod bulletin;
 mod claude;
 mod codex;
+mod files;
 mod follow;
 mod guard;
 mod handback;
 mod merge;
+mod opencode;
 mod output;
 pub(crate) mod prices;
 mod read;
@@ -40,12 +42,11 @@ pub use skills::SkillStat;
 pub use time::{parse_date, parse_ts};
 pub use tools::group;
 
-use crate::transcript;
+use files::read_files;
 use merge::Side;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 #[derive(Debug, Default, Clone)]
 pub struct UsageOpts {
@@ -53,6 +54,9 @@ pub struct UsageOpts {
     pub claude_root: Option<PathBuf>,
     /// Defaults to `$CODEX_HOME/sessions` or `~/.codex/sessions`.
     pub codex_root: Option<PathBuf>,
+    /// Defaults to `$XDG_DATA_HOME/opencode` or `~/.local/share/opencode`. Only its legacy
+    /// `storage/` JSON is read; the current `opencode.db` is SQLite and stays unread.
+    pub opencode_root: Option<PathBuf>,
     /// Only transcripts modified within this many days.
     pub days: Option<u64>,
     /// Case-insensitive substring of the session's working directory.
@@ -438,65 +442,6 @@ pub fn compare(o: &UsageOpts, date: u64) -> (Report, Report) {
         merge::build(&files, Side::Before(date), &o.provider_prefixes),
         merge::build(&files, Side::After(date), &o.provider_prefixes),
     )
-}
-
-/// Reads the transcripts `o` selects and resolves the role of each subagent.
-fn read_files(o: &UsageOpts) -> Vec<FileStats> {
-    let claude = o
-        .claude_root
-        .clone()
-        .or_else(|| default_root("CLAUDE_CONFIG_DIR", ".claude", "projects"));
-    let codex = o
-        .codex_root
-        .clone()
-        .or_else(|| default_root("CODEX_HOME", ".codex", "sessions"));
-    let cutoff = o
-        .days
-        .map(|d| SystemTime::now() - Duration::from_secs(d * 86_400));
-    let mut jobs = Vec::new();
-    for (root, agent) in [(claude, "claude"), (codex, "codex")] {
-        let Some(root) = root.filter(|r| r.is_dir()) else {
-            continue;
-        };
-        let files = transcript::list_files(std::slice::from_ref(&root));
-        jobs.extend(files.into_iter().map(|(path, _)| read::Job {
-            agent,
-            root: root.clone(),
-            path,
-        }));
-    }
-    let mut files = read::read_all(&jobs, cutoff);
-    if let Some(q) = &o.project {
-        let q = q.to_lowercase();
-        files.retain(|f| f.cwd.to_lowercase().contains(&q));
-    }
-    if let Some(provider) = &o.provider {
-        for f in &mut files {
-            f.requests
-                .retain(|q| prices::billed_by(&q.model, &o.provider_prefixes) == provider.as_str());
-        }
-        files.retain(|f| !f.requests.is_empty());
-    }
-    // A session takes its project and model from its first file, so the main transcript goes first.
-    files.sort_by(|a, b| {
-        a.session
-            .cmp(&b.session)
-            .then(a.is_subagent.cmp(&b.is_subagent))
-    });
-    // Subagents without an `agentType` take the type of the parent's Agent call.
-    let spawned: HashMap<String, String> = files
-        .iter()
-        .flat_map(|f| f.spawns.iter().map(|s| (s.id.clone(), s.role.clone())))
-        .collect();
-    for f in files.iter_mut().filter(|f| f.role.is_empty()) {
-        f.role = f
-            .spawn_id
-            .as_ref()
-            .and_then(|id| spawned.get(id))
-            .cloned()
-            .unwrap_or_else(|| "subagent".into());
-    }
-    files
 }
 
 /// Claude: `<project>/<session>.jsonl` and `<project>/<session>/subagents/*.jsonl`

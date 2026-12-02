@@ -40,7 +40,11 @@ fn setup_with(exe: &Path, home: &Scratch, args: &[&str]) -> Output {
         .env("USERPROFILE", home.path())
         .env("CLAUDE_CONFIG_DIR", home.path().join("claude"))
         .env("XDG_STATE_HOME", home.path().join("state"))
+        .env("XDG_CONFIG_HOME", home.path().join("config"))
+        .env("XDG_DATA_HOME", home.path().join("data"))
         .env("LOCALAPPDATA", home.path().join("state"))
+        .env_remove("OPENCODE_CONFIG_DIR")
+        .env_remove("OPENCODE_DB")
         .env_remove("CAPSA_HUMAN");
     output_retrying_busy(&mut command).expect("run census self setup")
 }
@@ -156,6 +160,19 @@ fn missing_settings_get_every_item_and_valid_json() {
     assert_eq!(hook_command(&settings, "UserPromptSubmit"), "census hook");
     assert_eq!(hook_command(&settings, "PostToolUse"), "census hook");
     assert_eq!(read(&skill_path(&home)), SKILL);
+}
+
+#[test]
+fn an_opencode_install_gets_the_skill_too() {
+    let home = Scratch::new("setup-opencode");
+    home.write(".config/opencode/opencode.json", "{}\n");
+    let out = setup(&home, &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+    assert!(
+        home.path()
+            .join(".config/opencode/skills/census/SKILL.md")
+            .is_file()
+    );
 }
 
 #[test]
