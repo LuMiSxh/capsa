@@ -16,7 +16,7 @@ Usage:
   scripts/skill-evals.py --rescore DIR/results.json
 
 `default` mode loads the user's settings, hooks and installed skills, so the
-acus CORE hook and the guard are active. `no-hooks` mode loads only project
+acies CORE hook is active. `no-hooks` mode loads only project
 settings and links the repository skill into the fixture, which tests the
 description alone. `--bare` is not a mode: Claude Code's `--bare` skips user
 skills and refuses OAuth, so it cannot run these evals on a subscription.
@@ -39,11 +39,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = ("acus", "census")
+TOOLS = ("acies", "census")
 KIND_SLUG = {"should_trigger": "trigger", "near_miss": "near-miss", "task": "task"}
 KIND_ORDER = {"should_trigger": 0, "near_miss": 1, "task": 2}
 MODES = ("default", "no-hooks")
-ALLOWED_TOOLS = "Skill,Read,Glob,Grep,Bash(acus *),Bash(census *)"
+ALLOWED_TOOLS = "Skill,Read,Glob,Grep,Bash(acies *),Bash(census *)"
 DENIED_TOOLS = "Write,Edit"
 DIRECT_ENV = ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
@@ -56,17 +56,38 @@ def load_cases(tool):
     should = triggers.get("should_trigger") or []
     near = triggers.get("should_not_trigger") or triggers.get("near_miss") or []
     for index, item in enumerate(should, 1):
-        cases.append({"kind": "should_trigger", "index": index, "query": _text(item),
-                      "why": _why(item), "expected": None,
-                      "hook_answer": _hook_answer(item)})
+        cases.append(
+            {
+                "kind": "should_trigger",
+                "index": index,
+                "query": _text(item),
+                "why": _why(item),
+                "expected": None,
+                "hook_answer": _hook_answer(item),
+            }
+        )
     for index, item in enumerate(near, 1):
-        cases.append({"kind": "near_miss", "index": index, "query": _text(item),
-                      "why": _why(item), "expected": None, "hook_answer": None})
+        cases.append(
+            {
+                "kind": "near_miss",
+                "index": index,
+                "query": _text(item),
+                "why": _why(item),
+                "expected": None,
+                "hook_answer": None,
+            }
+        )
     for index, item in enumerate(tasks.get("tasks") or [], 1):
-        cases.append({"kind": "task", "index": index,
-                      "query": item.get("prompt") or item.get("task") or "",
-                      "why": item.get("why"), "expected": item.get("expected") or [],
-                      "hook_answer": _hook_answer(item)})
+        cases.append(
+            {
+                "kind": "task",
+                "index": index,
+                "query": item.get("prompt") or item.get("task") or "",
+                "why": item.get("why"),
+                "expected": item.get("expected") or [],
+                "hook_answer": _hook_answer(item),
+            }
+        )
     return cases
 
 
@@ -78,8 +99,12 @@ def hook_answered(run):
     # A status hook can answer a context or limits question before any tool call; the run
     # passes when the answer quotes the hook's figures.
     pattern = run.get("hook_answer")
-    return bool(pattern and run.get("mode") != "no-hooks" and not run.get("tool_calls")
-                and re.search(pattern, run.get("result_text") or ""))
+    return bool(
+        pattern
+        and run.get("mode") != "no-hooks"
+        and not run.get("tool_calls")
+        and re.search(pattern, run.get("result_text") or "")
+    )
 
 
 def _text(item):
@@ -213,12 +238,16 @@ def _app_log():
     lines = []
     for index in range(1, 81):
         level, outcome = ("ERROR", "failed") if index % 2 == 0 else ("INFO", "ok")
-        lines.append(f"2026-11-04T09:{index % 60:02d}:00Z {level} request {index} {outcome}\n")
+        lines.append(
+            f"2026-11-04T09:{index % 60:02d}:00Z {level} request {index} {outcome}\n"
+        )
     return "".join(lines)
 
 
 def run_git(cwd, *args):
-    proc = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    proc = subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
 
@@ -245,7 +274,9 @@ def build_template(work):
     run_git(template, "add", "-A")
     run_git(template, "commit", "-q", "-m", "parser: add parse_config_with")
     query = template / "src/search/query.rs"
-    query.write_text(query.read_text() + "\npub fn pending_query() -> u64 {\n    0\n}\n")
+    query.write_text(
+        query.read_text() + "\npub fn pending_query() -> u64 {\n    0\n}\n"
+    )
     return template
 
 
@@ -265,7 +296,9 @@ def trigger_hit(call, tool):
     if call.get("name") == "Skill" and skill_input(call).split(":")[0] == tool:
         return True
     if call.get("name") == "Bash":
-        return command_startswith(str((call.get("input") or {}).get("command") or ""), tool)
+        return command_startswith(
+            str((call.get("input") or {}).get("command") or ""), tool
+        )
     return False
 
 
@@ -388,7 +421,9 @@ def command_matches_line(expected, command):
     while index < len(want):
         token = want[index]
         if token.startswith("-"):
-            present = token in have or any(item.startswith(f"{token}=") for item in have)
+            present = token in have or any(
+                item.startswith(f"{token}=") for item in have
+            )
             if not present:
                 return False
             if index + 1 < len(want) and not want[index + 1].startswith("-"):
@@ -428,17 +463,27 @@ def match_task(expected, commands):
 
 def build_command(args, prompt, max_turns, mode):
     command = [
-        args.claude, "-p", prompt,
-        "--model", args.model,
-        "--effort", args.effort,
-        "--output-format", "stream-json",
+        args.claude,
+        "-p",
+        prompt,
+        "--model",
+        args.model,
+        "--effort",
+        args.effort,
+        "--output-format",
+        "stream-json",
         "--verbose",
         "--no-session-persistence",
-        "--max-turns", str(max_turns),
-        "--permission-mode", "default",
-        "--permission-prompts", "none",
-        "--allowedTools", ALLOWED_TOOLS,
-        "--disallowedTools", DENIED_TOOLS,
+        "--max-turns",
+        str(max_turns),
+        "--permission-mode",
+        "default",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        ALLOWED_TOOLS,
+        "--disallowedTools",
+        DENIED_TOOLS,
         "--strict-mcp-config",
     ]
     if mode == "no-hooks":
@@ -474,9 +519,16 @@ def run_job(job, template, args, env, out):
     started = time.time()
     timed_out = False
     try:
-        proc = subprocess.run(command, cwd=case_dir, env=env, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace",
-                              timeout=args.timeout)
+        proc = subprocess.run(
+            command,
+            cwd=case_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=args.timeout,
+        )
         stdout, stderr, code = proc.stdout, proc.stderr, proc.returncode
     except subprocess.TimeoutExpired as error:
         timed_out = True
@@ -495,8 +547,11 @@ def run_job(job, template, args, env, out):
     raw.write_text(stdout)
     events = parse_stream(stdout)
     calls = events["tool_calls"]
-    bash = [str((call.get("input") or {}).get("command") or "") for call in calls
-            if call.get("name") == "Bash"]
+    bash = [
+        str((call.get("input") or {}).get("command") or "")
+        for call in calls
+        if call.get("name") == "Bash"
+    ]
     first = calls[0] if calls else None
 
     if job["kind"] == "should_trigger":
@@ -559,8 +614,13 @@ def summarize(results):
     requests = sum(int(result["num_turns"] or 0) for result in results)
     cost = sum(float(result["cost_usd"] or 0) for result in results)
     rates = [result["rate_limit"] for result in results if result["rate_limit"]]
-    return {"rows": rows, "failures": failures, "requests": requests,
-            "cost_usd": round(cost, 6), "rate_limit": rates[-1] if rates else None}
+    return {
+        "rows": rows,
+        "failures": failures,
+        "requests": requests,
+        "cost_usd": round(cost, 6),
+        "rate_limit": rates[-1] if rates else None,
+    }
 
 
 def ratio(pair):
@@ -572,19 +632,27 @@ def ratio(pair):
 
 def print_summary(results, summary, modes):
     print(f"Skill evals: {', '.join(modes)} · Haiku / low · {len(results)} runs")
-    print(f"{'mode':<9} {'skill':<7} {'trigger recall':<17} "
-          f"{'near-miss spec':<17} {'task pass':<12}")
+    print(
+        f"{'mode':<9} {'skill':<7} {'trigger recall':<17} "
+        f"{'near-miss spec':<17} {'task pass':<12}"
+    )
     for (mode, skill), row in sorted(summary["rows"].items()):
-        print(f"{mode:<9} {skill:<7} {ratio(row['should_trigger']):<17} "
-              f"{ratio(row['near_miss']):<17} {ratio(row['task']):<12}")
+        print(
+            f"{mode:<9} {skill:<7} {ratio(row['should_trigger']):<17} "
+            f"{ratio(row['near_miss']):<17} {ratio(row['task']):<12}"
+        )
     total_passed = sum(1 for result in results if result["passed"])
-    print(f"Totals: {total_passed}/{len(results)} runs passed; "
-          f"{summary['requests']} requests; ${summary['cost_usd']:.4f}")
+    print(
+        f"Totals: {total_passed}/{len(results)} runs passed; "
+        f"{summary['requests']} requests; ${summary['cost_usd']:.4f}"
+    )
     rate = summary["rate_limit"] or {}
     windows = rate.get("unifiedWindows") or {}
     if windows:
-        parts = [f"{name} {round(100 * data.get('utilization', 0))}%"
-                 for name, data in windows.items()]
+        parts = [
+            f"{name} {round(100 * data.get('utilization', 0))}%"
+            for name, data in windows.items()
+        ]
         print(f"Rate limits: {', '.join(parts)}")
     if summary["failures"]:
         print("Failures:")
@@ -596,7 +664,9 @@ def print_summary(results, summary, modes):
 def dry_run(jobs, args):
     env_prefix = "env -u " + " -u ".join(DIRECT_ENV) if args.direct else ""
     for job in jobs:
-        max_turns = args.max_turns_trigger if job["kind"] != "task" else args.max_turns_task
+        max_turns = (
+            args.max_turns_trigger if job["kind"] != "task" else args.max_turns_task
+        )
         command = build_command(args, job["query"], max_turns, job["mode"])
         prefix = f"{env_prefix} " if env_prefix else ""
         case_dir = args.out / "work" / f"{job['mode']}-{job['id']}-r{job['run']}"
@@ -607,30 +677,59 @@ def dry_run(jobs, args):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--dry-run", action="store_true", help="print the commands and exit")
-    parser.add_argument("--repeat", type=int, default=1, help="runs per case (default 1)")
-    parser.add_argument("--parallel", type=int, default=3, help="concurrent cases, at most 3")
-    parser.add_argument("--out", type=Path,
-                        default=Path(tempfile.gettempdir()) / "capsa-skill-evals",
-                        help="results and work directory")
-    parser.add_argument("--mode", choices=(*MODES, "all"), default="default",
-                        help="settings/hooks profile (default: default)")
-    parser.add_argument("--tool", choices=TOOLS, action="append", dest="tools",
-                        help="limit to a tool (repeatable)")
-    parser.add_argument("--only", action="append", default=[],
-                        help="limit to cases whose id or query contains this text")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print the commands and exit"
+    )
+    parser.add_argument(
+        "--repeat", type=int, default=1, help="runs per case (default 1)"
+    )
+    parser.add_argument(
+        "--parallel", type=int, default=3, help="concurrent cases, at most 3"
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path(tempfile.gettempdir()) / "capsa-skill-evals",
+        help="results and work directory",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=(*MODES, "all"),
+        default="default",
+        help="settings/hooks profile (default: default)",
+    )
+    parser.add_argument(
+        "--tool",
+        choices=TOOLS,
+        action="append",
+        dest="tools",
+        help="limit to a tool (repeatable)",
+    )
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        help="limit to cases whose id or query contains this text",
+    )
     parser.add_argument("--timeout", type=int, default=120, help="seconds per case")
-    parser.add_argument("--claude", default=shutil.which("claude") or "claude",
-                        help="claude binary")
+    parser.add_argument(
+        "--claude", default=shutil.which("claude") or "claude", help="claude binary"
+    )
     parser.add_argument("--model", default="haiku")
     parser.add_argument("--effort", default="low")
     parser.add_argument("--max-turns-trigger", type=int, default=1)
     parser.add_argument("--max-turns-task", type=int, default=3)
-    parser.add_argument("--direct", action="store_true",
-                        help="use the Anthropic OAuth login, dropping proxy and API-key env")
+    parser.add_argument(
+        "--direct",
+        action="store_true",
+        help="use the Anthropic OAuth login, dropping proxy and API-key env",
+    )
     parser.add_argument("--keep", action="store_true", help="keep the case directories")
-    parser.add_argument("--rescore", type=Path,
-                        help="re-score task cases in a results.json after a matcher change")
+    parser.add_argument(
+        "--rescore",
+        type=Path,
+        help="re-score task cases in a results.json after a matcher change",
+    )
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
@@ -638,8 +737,11 @@ def parse_args(argv):
         parser.error("--parallel must be 1 to 3, to spare rate limits")
     if args.max_turns_trigger < 1 or args.max_turns_task < 1:
         parser.error("--max-turns must be at least 1")
-    if args.rescore is None and shutil.which(args.claude) is None \
-            and not Path(args.claude).exists():
+    if (
+        args.rescore is None
+        and shutil.which(args.claude) is None
+        and not Path(args.claude).exists()
+    ):
         parser.error(f"claude binary not found: {args.claude}")
     return args
 
@@ -653,17 +755,34 @@ def build_jobs(args):
             for case in load_cases(tool):
                 case_id = f"{tool}-{KIND_SLUG[case['kind']]}-{case['index']:02d}"
                 if args.only and not any(
-                    needle.lower() in case_id.lower() or needle.lower() in case["query"].lower()
+                    needle.lower() in case_id.lower()
+                    or needle.lower() in case["query"].lower()
                     for needle in args.only
                 ):
                     continue
                 for run in range(1, args.repeat + 1):
-                    jobs.append({"id": case_id, "skill": tool, "kind": case["kind"],
-                                 "mode": mode, "run": run, "query": case["query"],
-                                 "why": case["why"], "expected": case["expected"],
-                                 "hook_answer": case["hook_answer"]})
-    jobs.sort(key=lambda job: (MODES.index(job["mode"]), TOOLS.index(job["skill"]),
-                               KIND_ORDER[job["kind"]], job["id"], job["run"]))
+                    jobs.append(
+                        {
+                            "id": case_id,
+                            "skill": tool,
+                            "kind": case["kind"],
+                            "mode": mode,
+                            "run": run,
+                            "query": case["query"],
+                            "why": case["why"],
+                            "expected": case["expected"],
+                            "hook_answer": case["hook_answer"],
+                        }
+                    )
+    jobs.sort(
+        key=lambda job: (
+            MODES.index(job["mode"]),
+            TOOLS.index(job["skill"]),
+            KIND_ORDER[job["kind"]],
+            job["id"],
+            job["run"],
+        )
+    )
     return jobs
 
 
@@ -673,8 +792,11 @@ def rescore(path):
         return 2
     payload = json.loads(path.read_text())
     runs = payload.get("runs") or []
-    current = {f"{tool}-{KIND_SLUG[case['kind']]}-{case['index']:02d}": case
-               for tool in TOOLS for case in load_cases(tool)}
+    current = {
+        f"{tool}-{KIND_SLUG[case['kind']]}-{case['index']:02d}": case
+        for tool in TOOLS
+        for case in load_cases(tool)
+    }
     for run in runs:
         case = current.get(run.get("id"))
         if case and case["query"] == run.get("query"):
@@ -683,7 +805,11 @@ def rescore(path):
             run["passed"], run["matched_expected"] = match_task(
                 run.get("expected") or [], run.get("bash_commands") or []
             )
-        if run.get("kind") != "near_miss" and not run.get("passed") and hook_answered(run):
+        if (
+            run.get("kind") != "near_miss"
+            and not run.get("passed")
+            and hook_answered(run)
+        ):
             run["passed"], run["passed_by"] = True, "hook"
     summary = summarize(runs)
     payload["requests"] = summary["requests"]
@@ -726,32 +852,57 @@ def main(argv):
     results = []
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
-            futures = {pool.submit(run_job, job, template, args, env, args.out): job
-                       for job in jobs}
+            futures = {
+                pool.submit(run_job, job, template, args, env, args.out): job
+                for job in jobs
+            }
             for future in concurrent.futures.as_completed(futures):
                 job = futures[future]
                 try:
                     results.append(future.result())
                 except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                    results.append({"id": job["id"], "skill": job["skill"],
-                                    "kind": job["kind"], "mode": job["mode"],
-                                    "run": job["run"], "query": job["query"],
-                                    "why": job["why"], "expected": job["expected"],
-                                    "matched_expected": None, "passed": False,
-                                    "first_tool": None, "tool_calls": [],
-                                    "bash_commands": [], "hook_rewrites": [],
-                                    "model": None, "skills_visible": False,
-                                    "num_turns": 0, "cost_usd": 0, "is_error": True,
-                                    "result_text": "", "rate_limit": None,
-                                    "duration_ms": 0, "exit_code": -1,
-                                    "timed_out": False, "stderr": str(error), "raw": ""})
+                    results.append(
+                        {
+                            "id": job["id"],
+                            "skill": job["skill"],
+                            "kind": job["kind"],
+                            "mode": job["mode"],
+                            "run": job["run"],
+                            "query": job["query"],
+                            "why": job["why"],
+                            "expected": job["expected"],
+                            "matched_expected": None,
+                            "passed": False,
+                            "first_tool": None,
+                            "tool_calls": [],
+                            "bash_commands": [],
+                            "hook_rewrites": [],
+                            "model": None,
+                            "skills_visible": False,
+                            "num_turns": 0,
+                            "cost_usd": 0,
+                            "is_error": True,
+                            "result_text": "",
+                            "rate_limit": None,
+                            "duration_ms": 0,
+                            "exit_code": -1,
+                            "timed_out": False,
+                            "stderr": str(error),
+                            "raw": "",
+                        }
+                    )
     finally:
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)
-    results.sort(key=lambda result: (MODES.index(result["mode"]),
-                                     TOOLS.index(result["skill"]),
-                                     KIND_ORDER[result["kind"]], result["id"],
-                                     result["run"]))
+    results.sort(
+        key=lambda result: (
+            MODES.index(result["mode"]),
+            TOOLS.index(result["skill"]),
+            KIND_ORDER[result["kind"]],
+            result["id"],
+            result["run"],
+        )
+    )
     summary = summarize(results)
     payload = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -764,8 +915,10 @@ def main(argv):
         "requests": summary["requests"],
         "cost_usd": summary["cost_usd"],
         "rate_limit": summary["rate_limit"],
-        "summary": {f"{mode}/{skill}": {kind: ratio(pair) for kind, pair in row.items()}
-                    for (mode, skill), row in summary["rows"].items()},
+        "summary": {
+            f"{mode}/{skill}": {kind: ratio(pair) for kind, pair in row.items()}
+            for (mode, skill), row in summary["rows"].items()
+        },
         "failures": [result["id"] for result in summary["failures"]],
         "runs": results,
     }

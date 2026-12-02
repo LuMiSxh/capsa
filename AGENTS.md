@@ -6,13 +6,12 @@ capsa is a Rust monorepo of command-line tools for coding agents. Each tool
 has its own binary, version, CHANGELOG and AGENTS.md; read the tool's
 AGENTS.md before working in its directory.
 
-| Directory   | Tool         | Purpose                                                                                                                                                                                                                                                                                                                                  |
-| ----------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `acus/`     | `acus`       | Code search, outline, patch, build output (`run`) and the PreToolUse guard                                                                                                                                                                                                                                                               |
-| `pons/`     | `pons`       | ACP proxy between Zed and the Claude ACP adapter                                                                                                                                                                                                                                                                                         |
-| `census/`   | `census`     | Usage analytics, limits and context awareness for the main agent                                                                                                                                                                                                                                                                         |
-| `vicarius/` | `vicarius`   | Local proxy that routes `-ds` subagents to DeepSeek while credit lasts                                                                                                                                                                                                                                                                   |
-| `core/`     | `capsa-core` | Shared library. Modules: `render`, `cli` (feature `clap`), `config` (feature `config`), `process` (feature `process`), `update` (feature `update`), `log`, `skill`, `opencode`, `claude_settings` (with `permissions`), `hooks`, `doctor`, `bulletin`, `census_snapshot`, `exit`, `format`, `hint`, `paths`, `pkg`, `which`, `fs`, `lock`, `version` |
+| Directory | Tool         | Purpose                                                                                                                                                                                                                                                                                                                         |
+| --------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acies/`  | `acies`      | Read-only code search and navigation: `find`, `show`, `outline`, `files`, `map`, `follow`, and session-start hooks                                                                                                                                                                                                              |
+| `pons/`   | `pons`       | ACP proxy between Zed and the Claude ACP adapter                                                                                                                                                                                                                                                                                |
+| `census/` | `census`     | Usage analytics, limits and context awareness for the main agent                                                                                                                                                                                                                                                                |
+| `core/`   | `capsa-core` | Shared library. Modules: `render`, `cli` (feature `clap`), `config` (feature `config`), `process` (feature `process`), `update` (feature `update`), `log`, `skill`, `opencode`, `claude_settings`, `hooks`, `doctor`, `bulletin`, `census_snapshot`, `exit`, `format`, `hint`, `paths`, `pkg`, `which`, `fs`, `lock`, `version` |
 
 ## Rules
 
@@ -20,38 +19,36 @@ AGENTS.md before working in its directory.
   tool's crates. `core` depends on no workspace crate.
 - **Shared code moves to `core` when a second tool needs it**, not earlier.
   `core` has no heavy default dependencies; tokio and similar sit behind
-  features. In acus, async code stays in `acus-script` and off the
-  `acus hook` path, which stays synchronous and fast to start.
+  features. acies and its `hook` path stay synchronous; async code lives only
+  in pons.
 - **CLI shape, every tool:** commands are `<tool> <action>`; actions about the
   tool itself are `<tool> self <action>`. `self` holds installation and
   health: `update` and `uninstall` always; `doctor` and `setup` where a tool
-  installs something (acus and census: the skill and hooks; pons: the Claude
-  ACP adapter); `skill` where a tool ships an agent skill (acus, census);
-  `config` for a tool's own configuration (census, vicarius). A rename is hard, with no
+  installs something (acies and census: the skill and hooks; pons: the Claude
+  ACP adapter); `skill` where a tool ships an agent skill (acies, census);
+  `config` for a tool's own configuration (census). A rename is hard, with no
   aliases.
 - **Output contract, every tool:** a result is a value that implements
   `capsa_core::render::Render`, and `render::emit` prints it: the agent format
   by default, `--human` for structure and colour, `--json` for scripts (stable
   bytes). Colour comes only from core and is off under `NO_COLOR`; `--human`
   colours only on a TTY. `CAPSA_HUMAN=1` makes `--human` the default but is
-  ignored under `CLAUDECODE=1` or Codex. Protocol output (the guard hook
-  decision, `census hook`, `census statusline`) stays outside `render`.
-  Streaming commands (acus `find`, `show`, ...) keep their own agent text,
+  ignored under `CLAUDECODE=1` or Codex. Protocol output (`acies hook`,
+  `census hook`, `census statusline`) stays outside `render`.
+  Streaming commands (acies `find`, `show`, ...) keep their own agent text,
   pinned by snapshots. Exit codes: 0 result, 1 nothing found, 2 error with an
   `error:` line and, when there is a fix, a `hint:` line. Every truncation
   names the command that shows the rest.
-- **Logs:** each tool keeps its own directory and file (acus `guard.jsonl` and
-  `script.jsonl`, census `hook.jsonl` and `prices.jsonl`, pons
-  `pons-<time>-<pid>.jsonl` per start, vicarius `proxy.jsonl`). `capsa_core::log`
-  writes one JSON object per line: the envelope `ts` (unix seconds), `level`
-  (`info`, `warn`, `error`) and `event`, then the tool's fields. A file rotates
-  to `<file name>.old` past its size limit. The `guard.jsonl` field names are a
-  contract: `census usage --guard` reads them, so rename one only together
-  with census.
+- **Logs:** each tool keeps its own directory and file (acies `usage.jsonl`,
+  census `hook.jsonl` and `prices.jsonl`, pons `pons-<time>-<pid>.jsonl` per start).
+  `capsa_core::log` writes one JSON object per line: the
+  envelope `ts` (unix seconds), `level` (`info`, `warn`, `error`) and `event`,
+  then the tool's fields. A file rotates to `<file name>.old` past its size
+  limit.
 - **Performance first, with numbers.** A change made for speed or size states
   the benchmark and the before/after result in the tool's CHANGELOG entry.
-  `acus guard` runs on every agent tool call: keep its startup path free of
-  new work.
+  `acies hook` and `census hook` run on every session start or prompt: keep
+  their startup paths free of new work.
 - **Security-sensitive code:** pons's handling of
   `clientCapabilities`. Do not loosen a default without the user's explicit
   approval; every change there needs tests and a review before it is
@@ -60,7 +57,7 @@ AGENTS.md before working in its directory.
   and records user-visible changes under `## [Unreleased]` in its own
   CHANGELOG. Never bump or release a tool you did not change. Tags are
   `<tool>-vX.Y.Z`.
-- **Commits:** prefix the subject with the area: `acus:`, `census:`, `pons:`,
+- **Commits:** prefix the subject with the area: `acies:`, `census:`, `pons:`,
   `core:`, `ci:`, `docs:`. One area per commit where possible.
 
 ## Rust
@@ -78,7 +75,8 @@ AGENTS.md before working in its directory.
 - **Clippy:** `all` plus a chosen set of `pedantic` and `restriction` lints
   in `[workspace.lints.clippy]`. Silence a lint only with
   `#[expect(clippy::…, reason = "…")]`, never with a bare `allow`.
-- **Errors:** library crates (`capsa-core`, `acus-*` except `acus-cli`) define `thiserror` enums that callers can match on.
+- **Errors:** library crates (`capsa-core` and the `acies-*` crates except
+  `acies-cli`) define `thiserror` enums that callers can match on.
   Binaries collect errors with `anyhow` and `.context(...)`. The binary-facing
   part of `capsa-core` (`cli`, `exit`, `hint::find_hint`, `update::run`) takes
   and returns `anyhow::Error` on purpose, because it runs each tool's `main`.
@@ -141,7 +139,7 @@ say: intent, a reason, an invariant, an outside constraint.
 ## Skills
 
 A tool that teaches agents to use it ships a skill: `<tool>/skill/SKILL.md`, embedded with
-`include_str!` and installed by `<tool> self setup` into a directory named after the tool. acus
+`include_str!` and installed by `<tool> self setup` into a directory named after the tool. acies
 also ships `CORE.md`, which a SessionStart hook loads into every session. Sources: Anthropic's
 [skill best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
 and the [Agent Skills spec](https://agentskills.io/specification).
@@ -181,7 +179,6 @@ evals: it skips user skills and never reads OAuth.
 
 ## Commands
 
-- Run builds and tests through `acus run 'COMMAND'`.
 - The workspace recipes are in `justfile`: `just test` runs cargo nextest and falls back to
   `cargo test` when it is not installed; `just lint`, `just format`, `just format-check`,
   `just conflicts` and `just check` for the full CI run.
@@ -189,10 +186,10 @@ evals: it skips user skills and never reads OAuth.
   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
   `python3 scripts/check-conflicts.py`, `cargo nextest run --workspace --all-features --locked`,
   or `cargo test` without nextest).
-- One tool: add `-p <crate>` (`-p pons`, `-p acus-cli` and the
-  other `acus-*` crates).
-- Release builds: `cargo build --release -p acus-cli`;
-  pons only with `--profile release-unwind`.
+- One tool: add `-p <crate>` (`-p pons`, `-p acies-cli` and the
+  other `acies-*` crates).
+- Release builds: `cargo build --release -p acies-cli`; pons only with
+  `--profile release-unwind`.
 
 ## Conventions
 
@@ -213,5 +210,6 @@ evals: it skips user skills and never reads OAuth.
 - `serde_json` is built with `preserve_order` for the whole workspace, so
   JSON keeps insertion order everywhere.
 - The former repositories LuMiSxh/Acus and LuMiSxh/pons are deleted. Their full history is kept
-  locally (untracked) as `acus/.replay/acus-history.bundle` and `pons-history.bundle`; old acus
-  tags for replay comparisons come from there (`git clone acus-history.bundle`).
+  locally (untracked) as `.replay/acus/acus-history.bundle` and
+  `.replay/acus/pons-history.bundle`; old acus tags for replay comparisons come from there
+  (`git clone acus-history.bundle`).

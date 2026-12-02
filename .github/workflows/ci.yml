@@ -27,8 +27,7 @@ jobs:
 
             - uses: Swatinem/rust-cache@v2
 
-            # Nextest gives the parallel per-test output acus run understands; the step below still
-            # falls back to cargo test if the install ever stops providing it.
+            # The step below falls back to cargo test if the install ever stops providing nextest.
             - uses: taiki-e/install-action@v2
               with:
                   tool: nextest

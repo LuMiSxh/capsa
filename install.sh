@@ -1,10 +1,9 @@
 #!/bin/sh
 # Installs capsa tools from the newest release of each tool.
-# Usage: install.sh [acus|pons|census|vicarius|all ...]   (default: all)
-#        install.sh --uninstall <acus|pons|census|vicarius|all>
+# Usage: install.sh [acies|pons|census|all ...]   (default: all)
+#        install.sh --uninstall <acies|pons|census|all>
 # Env: CAPSA_INSTALL_DIR (default ~/.local/bin), CAPSA_INSTALL_SCOPE=user|system,
-#      CAPSA_NO_SKILL=1 skips `acus self skill --install` (ACUS_NO_SKILL works too) and
-#      keeps the acus skill on --uninstall,
+#      CAPSA_NO_SKILL=1 skips `acies self skill --install` and keeps the skill on --uninstall,
 #      GITHUB_TOKEN (else `gh auth token`), sent when available to lift the API rate limit.
 set -eu
 
@@ -12,7 +11,7 @@ REPO="LuMiSxh/capsa"
 API="https://api.github.com/repos/${REPO}"
 INSTALL_DIR="${CAPSA_INSTALL_DIR:-$HOME/.local/bin}"
 INSTALL_SCOPE="${CAPSA_INSTALL_SCOPE:-user}"
-NO_SKILL="${CAPSA_NO_SKILL:-${ACUS_NO_SKILL:-}}"
+NO_SKILL="${CAPSA_NO_SKILL:-}"
 TOKEN=""
 
 main() {
@@ -28,14 +27,14 @@ main() {
     for arg in "$@"; do
         case "$arg" in
             --uninstall) ;;
-            all)       selected="$selected acus pons census vicarius" ;;
-            acus|pons|census|vicarius) selected="$selected $arg" ;;
-            *) err "unknown tool: $arg (use acus, pons, census, vicarius or all)" ;;
+            all)       selected="$selected acies pons census" ;;
+            acies|pons|census) selected="$selected $arg" ;;
+            *) err "unknown tool: $arg (use acies, pons, census or all)" ;;
         esac
     done
 
     if [ -n "$uninstall" ]; then
-        [ -n "$selected" ] || err "usage: install.sh --uninstall <acus|pons|census|vicarius|all>"
+        [ -n "$selected" ] || err "usage: install.sh --uninstall <acies|pons|census|all>"
         for tool in $selected; do
             uninstall_tool "$tool"
         done
@@ -91,13 +90,13 @@ install_tool() {
     chmod +x "$INSTALL_DIR/$tool"
     say "installed ${tool} ${tag} to ${INSTALL_DIR}/${tool}"
 
-    # Installs the agent skill for Claude Code and Codex.
-    if [ "$tool" = "acus" ] && [ -z "$NO_SKILL" ]; then
-        "$INSTALL_DIR/acus" self skill --install --target all
+    # Installs the agent skill for every harness acies supports.
+    if [ -z "$NO_SKILL" ] && [ "$tool" = "acies" ]; then
+        "$INSTALL_DIR/acies" self skill --install --target all
     fi
 }
 
-# Removes the binary from INSTALL_DIR and, for acus, the skill the installer wrote.
+# Removes the binary from INSTALL_DIR and, for acies, the skill the installer wrote.
 # Only a regular file named exactly like the tool is removed; a link or directory aborts.
 uninstall_tool() {
     tool="$1"
@@ -113,24 +112,50 @@ uninstall_tool() {
         say "${tool} is not installed in ${INSTALL_DIR}"
     fi
 
-    # The installer writes the skill for Claude Code and Codex; CAPSA_NO_SKILL keeps it.
-    if [ "$tool" = "acus" ] && [ -z "$NO_SKILL" ]; then
-        remove_skill "$HOME/.claude/skills/acus"
-        remove_skill "$HOME/.agents/skills/acus"
+    # The installer writes the skill for every harness; CAPSA_NO_SKILL keeps it.
+    if [ "$tool" = "acies" ] && [ -z "$NO_SKILL" ]; then
+        remove_acies_skill
     fi
 }
 
-# Removes SKILL.md from a skill directory, then the directory when it is empty.
-remove_skill() {
+# Claude Code's config directory, as the tool and the installer see it.
+claude_dir() { printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
+
+# opencode's config directory, as the tool and the installer see it.
+opencode_dir() {
+    if [ -n "${OPENCODE_CONFIG_DIR:-}" ]; then
+        printf '%s' "$OPENCODE_CONFIG_DIR"
+    else
+        printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+    fi
+}
+
+# Removes the files acies wrote in a skill directory, then the directory when empty.
+remove_acies_skill() {
+    remove_skill_files "$(claude_dir)/skills/acies"
+    remove_skill_files "$HOME/.agents/skills/acies"
+    remove_skill_files "$(opencode_dir)/skills/acies"
+    plugin="$(opencode_dir)/plugins/acies.ts"
+    if [ -f "$plugin" ]; then
+        rm -f "$plugin"
+        say "removed ${plugin}"
+        rmdir "$(dirname "$plugin")" 2>/dev/null || true
+    fi
+}
+
+# Removes the files acies owns from one skill directory, then the directory when empty.
+remove_skill_files() {
     dir="$1"
-    file="$dir/SKILL.md"
-    if [ -L "$dir" ] || [ -L "$file" ]; then
-        err "refusing to remove ${dir}: symbolic link"
-    fi
-    if [ -f "$file" ]; then
-        rm -f "$file"
-        say "removed ${file}"
-    fi
+    for name in SKILL.md CORE.md INJECT.md .capsa-files; do
+        file="$dir/$name"
+        if [ -L "$file" ]; then
+            err "refusing to remove ${file}: symbolic link"
+        fi
+        if [ -f "$file" ]; then
+            rm -f "$file"
+            say "removed ${file}"
+        fi
+    done
     if [ -d "$dir" ]; then
         if rmdir "$dir" 2>/dev/null; then
             say "removed ${dir}"

@@ -6,10 +6,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Run the acus CLI with the given arguments, e.g. `just acus run 'cargo test'`.
+# Run the acies CLI with the given arguments, e.g. `just acies find 'fn parse'`.
 [group('Development')]
-acus *args='':
-    cargo run -q -p acus-cli -- {{ args }}
+acies *args='':
+    cargo run -q -p acies-cli -- {{ args }}
 
 # Run the pons ACP proxy with the given arguments.
 [group('Development')]
@@ -20,16 +20,6 @@ pons *args='':
 [group('Development')]
 census *args='':
     cargo run -q -p census -- {{ args }}
-
-# Run the vicarius proxy with the given arguments.
-[group('Development')]
-vicarius *args='':
-    cargo run -q -p vicarius -- {{ args }}
-
-# Check the local acus install, config, skill and hooks.
-[group('Development')]
-doctor:
-    cargo run -q -p acus-cli -- self doctor
 
 # Run the workspace tests. Nextest is used; if not installed, fall back to `cargo test`.
 [group('Checks')]
@@ -69,11 +59,6 @@ check:
     cargo clippy --workspace --all-targets --all-features --locked --keep-going -- -D warnings
     python3 scripts/check-conflicts.py
     just test --all-features --locked
-
-# Run the acus benchmarks.
-[group('Checks')]
-bench *args='':
-    cargo bench -p acus-cli {{ args }}
 
 # Run the skill trigger and task evals; pass e.g. `--dry-run`.
 [group('Checks')]

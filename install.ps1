@@ -1,9 +1,8 @@
 # Installs capsa tools from the newest release of each tool.
-# Usage: .\install.ps1 [acus pons census vicarius all]   (default: all)
-#        .\install.ps1 -Uninstall <acus|pons|census|vicarius|all>
+# Usage: .\install.ps1 [acies pons census all]   (default: all)
+#        .\install.ps1 -Uninstall <acies|pons|census|all>
 # Env: CAPSA_INSTALL_DIR (default %USERPROFILE%\.local\bin), CAPSA_INSTALL_SCOPE=user|system,
-#      CAPSA_NO_SKILL=1 skips `acus self skill --install` (ACUS_NO_SKILL works too) and
-#      keeps the acus skill on -Uninstall,
+#      CAPSA_NO_SKILL=1 skips `acies self skill --install` and keeps the skill on -Uninstall,
 #      GITHUB_TOKEN (else `gh auth token`), sent when available to lift the API rate limit.
 param([string[]]$Tools, [switch]$Uninstall)
 
@@ -20,18 +19,17 @@ $Token = $null
 
 function Main {
     if (-not $Tools) {
-        if ($Uninstall) { throw "usage: install.ps1 -Uninstall <acus|pons|census|vicarius|all>" }
+        if ($Uninstall) { throw "usage: install.ps1 -Uninstall <acies|pons|census|all>" }
         $Tools = @("all")
     }
     $selected = @()
     foreach ($t in $Tools) {
         switch ($t.ToLower()) {
-            "all"   { $selected += "acus", "pons", "census", "vicarius" }
-            "acus"  { $selected += "acus" }
+            "all"   { $selected += "acies", "pons", "census" }
+            "acies" { $selected += "acies" }
             "pons"  { $selected += "pons" }
             "census" { $selected += "census" }
-            "vicarius" { $selected += "vicarius" }
-            default { throw "unknown tool: $t (use acus, pons, census, vicarius or all)" }
+            default { throw "unknown tool: $t (use acies, pons, census or all)" }
         }
     }
 
@@ -87,16 +85,16 @@ function Install-Tool([string]$Tool) {
         Copy-Item (Join-Path $tmp "$Tool.exe") (Join-Path $InstallDir "$Tool.exe") -Force
         Write-Host "installed $Tool $tag to $InstallDir\$Tool.exe"
 
-        # Installs the agent skill for Claude Code and Codex.
-        if ($Tool -eq "acus" -and -not $env:CAPSA_NO_SKILL -and -not $env:ACUS_NO_SKILL) {
-            & (Join-Path $InstallDir "acus.exe") self skill --install --target all
+        # Installs the agent skill for every harness acies supports.
+        if (-not $env:CAPSA_NO_SKILL -and $Tool -eq "acies") {
+            & (Join-Path $InstallDir "acies.exe") self skill --install --target all
         }
     } finally {
         Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
-# Removes the binary from $InstallDir and, for acus, the skill the installer wrote.
+# Removes the binary from $InstallDir and, for acies, the skill the installer wrote.
 # Only a regular file named exactly like the tool is removed; a link or directory aborts.
 function Uninstall-Tool([string]$Tool) {
     $path = Join-Path $InstallDir "$Tool.exe"
@@ -111,33 +109,51 @@ function Uninstall-Tool([string]$Tool) {
         Write-Host "$Tool is not installed in $InstallDir"
     }
 
-    # The installer writes the skill for Claude Code and Codex; CAPSA_NO_SKILL keeps it.
-    if ($Tool -eq "acus" -and -not $env:CAPSA_NO_SKILL -and -not $env:ACUS_NO_SKILL) {
-        Remove-Skill (Join-Path $env:USERPROFILE ".claude\skills\acus")
-        Remove-Skill (Join-Path $env:USERPROFILE ".agents\skills\acus")
+    # The installer writes the skill for every harness; CAPSA_NO_SKILL keeps it.
+    if (-not $env:CAPSA_NO_SKILL -and $Tool -eq "acies") {
+        Remove-AciesSkill
     }
 }
 
-# Removes SKILL.md from a skill directory, then the directory when it is empty.
-function Remove-Skill([string]$Dir) {
-    $dirItem = Get-Item -LiteralPath $Dir -Force -ErrorAction SilentlyContinue
-    $file = Join-Path $Dir "SKILL.md"
-    $fileItem = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
-    if (($dirItem -and ($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) -or
-        ($fileItem -and ($fileItem.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
-        throw "refusing to remove ${Dir}: symbolic link"
+function Claude-Dir {
+    if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE ".claude" }
+}
+
+function Opencode-Dir {
+    if ($env:OPENCODE_CONFIG_DIR) { $env:OPENCODE_CONFIG_DIR }
+    elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME "opencode" }
+    else { Join-Path $env:USERPROFILE ".config\opencode" }
+}
+
+# Removes the files acies wrote, then the directories that are left empty.
+function Remove-AciesSkill {
+    Remove-SkillFiles (Join-Path (Claude-Dir) "skills\acies")
+    Remove-SkillFiles (Join-Path $env:USERPROFILE ".agents\skills\acies")
+    Remove-SkillFiles (Join-Path (Opencode-Dir) "skills\acies")
+    $plugin = Join-Path (Opencode-Dir) "plugins\acies.ts"
+    if (Test-Path -LiteralPath $plugin -PathType Leaf) {
+        Remove-Item -LiteralPath $plugin -Force
+        Write-Host "removed $plugin"
     }
-    if ($fileItem -and -not $fileItem.PSIsContainer) {
-        Remove-Item -LiteralPath $file -Force
-        Write-Host "removed $file"
-    }
-    if ($dirItem -and $dirItem.PSIsContainer) {
-        if (-not (Get-ChildItem -LiteralPath $Dir -Force)) {
-            Remove-Item -LiteralPath $Dir -Force
-            Write-Host "removed $Dir"
-        } else {
-            Write-Host "kept ${Dir}: it holds other files"
+}
+
+# Removes the acies files from one skill directory, then the directory when empty.
+function Remove-SkillFiles([string]$Dir) {
+    foreach ($name in @("SKILL.md", "CORE.md", "INJECT.md", ".capsa-files")) {
+        $file = Join-Path $Dir $name
+        $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "refusing to remove ${file}: symbolic link"
         }
+        if ($item -and -not $item.PSIsContainer) {
+            Remove-Item -LiteralPath $file -Force
+            Write-Host "removed $file"
+        }
+    }
+    $dirItem = Get-Item -LiteralPath $Dir -Force -ErrorAction SilentlyContinue
+    if ($dirItem -and $dirItem.PSIsContainer -and -not (Get-ChildItem -LiteralPath $Dir -Force)) {
+        Remove-Item -LiteralPath $Dir -Force
+        Write-Host "removed $Dir"
     }
 }
 
