@@ -11,9 +11,10 @@ const SKILL: &str = include_str!("../../../skill/SKILL.md");
 /// The compact form the hook injects when the full skill outgrows the injection budget.
 pub(crate) const CORE: &str = include_str!("../../../skill/CORE.md");
 
-/// Whether the hook injects the whole skill instead of `CORE`. The skill is small enough today;
-/// the constant keeps the choice in one place and the tests measure both forms.
-const INJECT_SKILL: bool = true;
+/// Whether the hook injects the whole skill instead of `CORE`. CORE carries the task-to-command
+/// table and the search preference in about 200 words; the full skill stays one
+/// `acies self skill --full` away.
+const INJECT_SKILL: bool = false;
 
 /// The text a session starts with: the skill without its frontmatter, or `CORE`.
 pub(crate) fn injection() -> &'static str {

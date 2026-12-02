@@ -22,6 +22,8 @@
 - `capsa-core::hooks` supports Codex's `hooks.json` and a Windows command override.
 - The Claude Code hook runs `acies hook` from PATH, so a chezmoi-managed `settings.json` can hold
   the entry; the Codex hook keeps the absolute path and `commandWindows`.
+- The session hook and the opencode plugin inject `CORE.md`, which names the task-to-command
+  table and states that acies replaces `rg`/`grep` for repository search.
 
 ### Removed
 
