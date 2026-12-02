@@ -20,6 +20,8 @@
   installs a skill, and names its manifest `.capsa-files` (the old `.acus-files` is read and
   replaced).
 - `capsa-core::hooks` supports Codex's `hooks.json` and a Windows command override.
+- The Claude Code hook runs `acies hook` from PATH, so a chezmoi-managed `settings.json` can hold
+  the entry; the Codex hook keeps the absolute path and `commandWindows`.
 
 ### Removed
 

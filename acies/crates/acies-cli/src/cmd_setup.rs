@@ -4,7 +4,7 @@
 
 use crate::cmd_skill::{SKILL_DEF, injection};
 use anyhow::{Context, Result};
-use capsa_core::claude_settings::{Step, command_line, runs};
+use capsa_core::claude_settings::{Step, runs};
 use capsa_core::exit::Outcome;
 use capsa_core::format::Format;
 use capsa_core::hint::{ResultExt, hinted};
@@ -54,12 +54,9 @@ impl SetupTarget {
     }
 }
 
-/// The command an agent runs: the absolute path of this binary, then `hook`.
-///
-/// No shell guard is needed: `acies hook` always exits 0 and writes no stderr.
-fn command(exe: &Path) -> String {
-    command_line(exe, "hook")
-}
+/// The command Claude Code runs: the binary on PATH, so a chezmoi-managed settings file can hold
+/// the entry without knowing the install path.
+const CLAUDE_COMMAND: &str = "acies hook";
 
 /// The native form Windows agents run; a path with a space is quoted, which cmd.exe and
 /// PowerShell both accept.
@@ -81,7 +78,7 @@ fn owns_hook(command: &str) -> bool {
 pub(crate) fn hooks(agent: Agent, exe: &Path) -> Vec<HookSpec> {
     let native = command_native(exe);
     let (command, windows): (Cow<'static, str>, Option<Cow<'static, str>>) = match agent {
-        Agent::ClaudeCode => (Cow::Owned(command(exe)), None),
+        Agent::ClaudeCode => (Cow::Borrowed(CLAUDE_COMMAND), None),
         _ => (Cow::Owned(native.clone()), Some(Cow::Owned(native))),
     };
     vec![
@@ -425,14 +422,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_generated_commands_are_the_absolute_binary_and_hook() {
+    fn the_claude_hook_names_the_binary_on_path_and_the_codex_hook_its_absolute_path() {
         let exe = Path::new("/home/user/.local/bin/acies");
-        assert_eq!(command(exe), "/home/user/.local/bin/acies hook");
+        assert_eq!(CLAUDE_COMMAND, "acies hook");
         assert_eq!(command_native(exe), "/home/user/.local/bin/acies hook");
         let spaced = Path::new("/home/user/my bin/acies");
-        assert_eq!(command(spaced), "\"/home/user/my bin/acies\" hook");
         assert_eq!(command_native(spaced), "\"/home/user/my bin/acies\" hook");
-        assert!(owns_hook(&command(exe)));
+        assert!(owns_hook(CLAUDE_COMMAND));
         assert!(owns_hook(&command_native(spaced)));
         assert!(!owns_hook("other hook"));
     }

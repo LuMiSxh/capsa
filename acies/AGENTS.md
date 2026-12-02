@@ -43,8 +43,8 @@ Shared rules: see root `AGENTS.md`.
 - `acies hook` is protocol output, outside `render`. It reads at most 1 MiB, always exits 0, writes
   no stderr, and never touches config, state, the network or the working tree. `SubagentStart` must
   be the `hookSpecificOutput` JSON object on Claude and Codex; plain text is not accepted there.
-- `self setup` never edits census. It installs the skill and the two hooks only, and it uses
-  an absolute binary path. `commandWindows` is only written for agents that accept it (Codex).
+- `self setup` never edits census. It installs the skill and the two hooks only: Claude Code runs
+  `acies hook` from PATH, and Codex gets the absolute path and `commandWindows`.
 - The usage log is one object per search command with the `capsa_core::log` envelope. Never log
   source text or a query that can contain a secret. The hook and `self` commands never log.
 - Keep `CORE.md` a line subset of `SKILL.md`; a test enforces it. If `SKILL.md` grows past the
