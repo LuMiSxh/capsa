@@ -102,7 +102,7 @@ The adapter reads its model from the environment, so pons can select one without
 - `--model-option ID` sets only `ANTHROPIC_CUSTOM_MODEL_OPTION`: the session starts on Claude and the model appears in the picker. It conflicts with `--model`.
 - `--model-name LABEL` sets `ANTHROPIC_CUSTOM_MODEL_OPTION_NAME`, the picker label for either flag.
 
-The same variables can be set in the `"env"` object of Zed's `agent_servers` entry instead. A flag overrides the variable it sets; without a flag pons leaves the agent's model environment unchanged. pons never inspects a model id or rewrites the adapter's model list, so a provider behind `ANTHROPIC_BASE_URL` (vicarius, say) must accept the name.
+The same variables can be set in the `"env"` object of Zed's `agent_servers` entry instead. A flag overrides the variable it sets; without a flag pons leaves the agent's model environment unchanged. pons never inspects a model id or rewrites the adapter's model list, so a provider behind `ANTHROPIC_BASE_URL` must accept the name.
 
 ## Platforms
 
