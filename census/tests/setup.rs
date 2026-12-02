@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Runs `census self setup` as a binary under a scratch home: the Claude configuration is at
-//! `home/claude` and the skill goes to `home/.claude/skills`.
+//! `home/claude` and the skill goes to `home/claude/skills`.
 
 mod common;
 
@@ -72,7 +72,7 @@ fn backup_path(home: &Scratch) -> PathBuf {
 }
 
 fn skill_path(home: &Scratch) -> PathBuf {
-    home.path().join(".claude/skills/census/SKILL.md")
+    home.path().join("claude/skills/census/SKILL.md")
 }
 
 fn stdout(out: &Output) -> String {
@@ -165,12 +165,12 @@ fn missing_settings_get_every_item_and_valid_json() {
 #[test]
 fn an_opencode_install_gets_the_skill_too() {
     let home = Scratch::new("setup-opencode");
-    home.write(".config/opencode/opencode.json", "{}\n");
+    home.write("config/opencode/opencode.json", "{}\n");
     let out = setup(&home, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
     assert!(
         home.path()
-            .join(".config/opencode/skills/census/SKILL.md")
+            .join("config/opencode/skills/census/SKILL.md")
             .is_file()
     );
 }

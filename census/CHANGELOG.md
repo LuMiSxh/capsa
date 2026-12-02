@@ -16,6 +16,14 @@
 
 - `census self setup` installs the skill for Claude Code, and for Codex and opencode when their
   agent directories exist.
+- `census self doctor` reports acies and pons as siblings, and the statusline update segment
+  names `acies`, `census` and `pons`.
+
+### Removed
+
+- `census usage --guard`, `--by-project`, `--scripts` and `--misses`, and the guard and script
+  statusline segments. acus is retired and no longer writes `guard.jsonl` or `script.jsonl`;
+  `census usage --tools` classifies `acies` commands instead.
 
 ## [0.11.0]
 

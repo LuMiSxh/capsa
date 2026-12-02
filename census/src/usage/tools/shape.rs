@@ -1,69 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Renders the canonical shape of a pipeline and reads the programs and flags of a stage.
+//! Reads the programs and flags of a stage.
 
 pub(super) fn base(w: &str) -> &str {
     w.rsplit('/').next().unwrap_or(w)
-}
-
-/// Programs whose first non-flag argument is a subcommand rather than a path.
-const SUBCOMMANDS: [&str; 11] = [
-    "acus", "bun", "cargo", "docker", "gh", "git", "go", "kubectl", "npm", "pnpm", "yarn",
-];
-
-/// Flags whose value is the next word, so the subcommand search skips it.
-const VALUE_FLAGS: [&str; 5] = ["-C", "-c", "--git-dir", "--namespace", "--work-tree"];
-
-/// The shape of one pipeline: the first real program with its subcommand and flags, the name of
-/// each pipe target, and ` >` when it redirects to a file. Paths, quoted strings and other
-/// arguments drop out, so equal commands group (`git diff --cached`, `cargo test | tail`,
-/// `cd x && sed -n`).
-pub(super) fn shape_pipe(pipe: &[Vec<String>]) -> String {
-    if pipe
-        .first()
-        .and_then(|stage| program(stage).first())
-        .is_none_or(|w| base(w) == "cd")
-    {
-        return String::new();
-    }
-    let mut out = String::new();
-    for (n, stage) in pipe.iter().enumerate() {
-        let mut p = program(stage);
-        if p.first().is_some_and(|w| base(w) == "xargs") {
-            let skip = p[1..].iter().take_while(|a| a.starts_with('-')).count();
-            p = program(&p[1 + skip..]);
-        }
-        let Some(w) = p.first() else { continue };
-        let name = base(w);
-        if n > 0 {
-            out.push_str(" | ");
-            out.push_str(name);
-            continue;
-        }
-        out.push_str(name);
-        if SUBCOMMANDS.contains(&name) {
-            let mut it = p[1..].iter();
-            while let Some(a) = it.next() {
-                if !a.starts_with('-') {
-                    out.push(' ');
-                    out.push_str(a);
-                    break;
-                }
-                if VALUE_FLAGS.contains(&a.as_str()) {
-                    it.next();
-                }
-            }
-        }
-        for a in &p[1..] {
-            if a.starts_with('-') {
-                out.push(' ');
-                out.push_str(a);
-            }
-        }
-        if redirects(p) {
-            out.push_str(" >");
-        }
-    }
-    out
 }
 
 /// Drops env assignments and wrappers so the first word is the real program.

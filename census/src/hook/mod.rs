@@ -133,7 +133,6 @@ pub fn run(
         return Ok(None);
     };
     if event == "SessionStart" {
-        refresh_bulletin(now);
         let messages = announce(&file, None, None, None, None, now, Opening::Session)?;
         return Ok(output(event, &messages));
     }
@@ -175,14 +174,6 @@ pub fn run(
         opening,
     )?;
     Ok(output(event, &messages))
-}
-
-/// Writes the guard follow rates to the census bulletin. A failure is logged as a warning, and the
-/// hook carries on.
-fn refresh_bulletin(now: u64) {
-    if let Err(e) = crate::usage::refresh_guard_follow_unless_recent(now) {
-        state::log_warn("bulletin.refresh", &e.to_string());
-    }
 }
 
 /// Returns the hook output for `messages`, or `None` when there is nothing to say.

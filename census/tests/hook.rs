@@ -8,11 +8,7 @@ mod state;
 use common::Scratch;
 use state::tool_state;
 
-/// Returns the relative path of `tool`'s capsa bulletin under the scratch root.
-fn bulletin(tool: &str) -> String {
-    tool_state("capsa", &format!("bulletin/{tool}.json"))
-}
-
+/// Returns the file size that the ledger index records for `file`, if it has one.
 /// Where census reads its config under a scratch home: macOS ignores `XDG_CONFIG_HOME`.
 const CONFIG_FILE: &str = if cfg!(target_os = "macos") {
     "Library/Application Support/census/config.toml"
@@ -161,45 +157,11 @@ fn a_session_start_points_at_the_report_commands_once() {
         .expect("the usage hint");
     assert_eq!(
         hint,
-        "census: for usage history (hand-backs, guard blocks, tool use, cost by day or role) run \
-         `census usage` (`--handbacks`, `--guard`, `--tools`, `--days N`) or `census session`; \
-         do not read ~/.claude transcripts."
+        "census: for usage history (hand-backs, tool use, cost by day or role) run \
+         `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session`; do not read \
+         ~/.claude transcripts."
     );
     assert_eq!(h.hook(h.input("SessionStart", 48_000).as_bytes()), None);
-}
-
-#[test]
-fn a_session_start_writes_the_guard_follow_bulletin() {
-    let h = Hook::new("hook-bulletin");
-    h.hook(h.input("SessionStart", 48_000).as_bytes());
-    let text = std::fs::read_to_string(h.home.path().join(bulletin("census")))
-        .expect("the census bulletin is written at session start");
-    let body: Value = serde_json::from_str(&text).expect("bulletin json");
-    assert_eq!(body["guard_follow"]["at"], NOW);
-}
-
-/// Returns the `at` of the census bulletin's guard follow rates, if the bulletin reads.
-fn bulletin_at(h: &Hook) -> Option<u64> {
-    let path = h.home.path().join(bulletin("census"));
-    let body: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
-    body["guard_follow"]["at"].as_u64()
-}
-
-#[test]
-fn a_session_start_keeps_a_bulletin_younger_than_six_hours_and_rewrites_an_older_one() {
-    let cases: [(u64, Value, u64); 2] = [
-        (3600, json!({"grep": 0.5}), NOW - 3600),
-        (6 * 3600, json!({}), NOW),
-    ];
-    for (age, value, expected) in cases {
-        let h = Hook::new(&format!("hook-bulletin-{age}"));
-        h.home.write(
-            &bulletin("census"),
-            &json!({"guard_follow": {"at": NOW - age, "ttl": 604_800, "value": value}}).to_string(),
-        );
-        h.hook(h.input("SessionStart", 48_000).as_bytes());
-        assert_eq!(bulletin_at(&h), Some(expected), "{age}");
-    }
 }
 
 /// Returns the file size that the ledger index records for `file`, if it has one.
@@ -446,7 +408,7 @@ fn self_skill_prints_the_skill_and_install_writes_it() {
     assert!(text.lines().count() < 500);
     let out = h.run(&["self", "skill", "--install"], b"");
     assert_eq!(out.status.code(), Some(0));
-    let installed = h.home.path().join(".claude/skills/census/SKILL.md");
+    let installed = h.home.path().join("claude/skills/census/SKILL.md");
     let installed = std::fs::read_to_string(installed).expect("installed");
     assert_eq!(installed.replace("\r\n", "\n"), text);
 }

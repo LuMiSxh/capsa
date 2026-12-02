@@ -57,16 +57,11 @@ pub fn run(out: &Out, fix: bool) -> Result<Outcome> {
     )
 }
 
-const SIBLINGS: [Sibling<'static>; 3] = [
+const SIBLINGS: [Sibling<'static>; 2] = [
     Sibling {
-        tool: "acus",
-        feature: "guard log for `census usage --guard`, guard blocks in the status line",
-        bulletin: Some("acus"),
-    },
-    Sibling {
-        tool: "vicarius",
-        feature: "DeepSeek segment in the status line",
-        bulletin: Some("vicarius"),
+        tool: "acies",
+        feature: "usage log in the acies state directory",
+        bulletin: None,
     },
     Sibling {
         tool: "pons",

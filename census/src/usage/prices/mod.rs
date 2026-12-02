@@ -46,9 +46,8 @@ pub(crate) fn fetched_at() -> u64 {
     current().fetched_at
 }
 
-/// Prefixes that name the provider of a model the price list does not know. They duplicate
-/// vicarius's routing table on purpose: census does not depend on vicarius and the two ship
-/// separately.
+/// Prefixes that name the provider of a model the price list does not know. They are built in
+/// because census and the proxies that might route these models ship separately.
 const PREFIXES: [(&str, &str); 6] = [
     ("claude", "anthropic"),
     ("deepseek-", "deepseek"),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Owns the skill-use statistics: `Skill` tool calls and skill text printed through acus or census.
+//! Owns the skill-use statistics: `Skill` tool calls and skill text printed through acies or
+//! census.
 
 use super::FileStats;
 use serde::Serialize;
@@ -9,7 +10,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct SkillStat {
     pub skill: String,
-    /// `tool` for a `Skill` call, `print` for `acus self skill` or `census self skill`.
+    /// `tool` for a `Skill` call, `print` for `acies self skill` or `census self skill`.
     pub source: &'static str,
     pub calls: u64,
     pub sessions: u64,

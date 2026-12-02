@@ -62,7 +62,7 @@ fn doctor_lists_the_sibling_tools_in_an_ok_interop_group() {
         .iter()
         .map(|c| c["name"].as_str().expect("check name"))
         .collect();
-    assert_eq!(names, ["acus", "vicarius", "pons"]);
+    assert_eq!(names, ["acies", "pons"]);
     assert!(checks.iter().all(|c| c["status"] == "ok"));
 }
 
@@ -251,7 +251,7 @@ fn uninstall_dry_run_prints_one_json_value_and_removes_nothing() {
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     let v: Value = serde_json::from_slice(&out.stdout).expect("uninstall --json is one value");
     assert_eq!(v["removed"], false);
-    assert!(home.path().join(".claude/skills/census/SKILL.md").is_file());
+    assert!(home.path().join("claude/skills/census/SKILL.md").is_file());
 }
 
 #[test]
@@ -278,10 +278,10 @@ fn skill_target_selects_the_agent_dirs() {
             text(&out.stderr)
         );
         let written = |dir: &str| home.path().join(dir).join("SKILL.md").is_file();
-        assert_eq!(written(".claude/skills/census"), claude, "{target}");
+        assert_eq!(written("claude/skills/census"), claude, "{target}");
         assert_eq!(written(".agents/skills/census"), codex, "{target}");
         assert_eq!(
-            written(".config/opencode/skills/census"),
+            written("config/opencode/skills/census"),
             opencode,
             "{target}"
         );

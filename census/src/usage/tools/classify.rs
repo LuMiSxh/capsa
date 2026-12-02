@@ -2,7 +2,7 @@
 //! Matches the stages of a command against the classification rules.
 
 use super::pipelines::pipelines;
-use super::shape::{base, has_short_flag, program, shape_pipe, writes_file};
+use super::shape::{base, has_short_flag, program, writes_file};
 
 /// `edit-python` when the python code writes a file, `python-other` otherwise.
 fn python_category(cmd: &str) -> &'static str {
@@ -62,8 +62,6 @@ enum Pattern {
     Any,
     /// The first argument is this subcommand.
     Subcommand(&'static str),
-    /// The first argument is this subcommand and a positional word follows it.
-    SubcommandOperand(&'static str),
     /// The stage is first in its pipeline, or the operand of `xargs`.
     First,
     /// The stage is first, and an argument contains this text.
@@ -86,9 +84,6 @@ impl Pattern {
         match self {
             Self::Any => true,
             Self::Subcommand(sub) => args.first().is_some_and(|a| a.as_str() == sub),
-            Self::SubcommandOperand(sub) => {
-                args.first().is_some_and(|a| a.as_str() == sub) && has_operand(&args[1..])
-            }
             Self::First => first,
             Self::FirstWith(text) => first && args.iter().any(|a| a.contains(text)),
             Self::FirstFlag(c) => first && has_short_flag(args, c),
@@ -102,58 +97,16 @@ impl Pattern {
     }
 }
 
-/// Flags whose value is the next word, so it is not a positional command.
-const RUN_VALUE_FLAGS: [&str; 16] = [
-    "--max-output",
-    "--max-refs",
-    "--max-lines",
-    "--context",
-    "--drop",
-    "--tail",
-    "--grep",
-    "-A",
-    "--after-context",
-    "-B",
-    "--before-context",
-    "-C",
-    "--timeout",
-    "--log",
-    "--cut",
-    "--head",
-];
-
-/// Whether the arguments hold a positional word: `acus run 'cargo test'` does, a batch read from
-/// a heredoc or stdin does not.
-fn has_operand(args: &[String]) -> bool {
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "<" || a == "<<<" {
-            return false;
-        }
-        if !a.starts_with('-') {
-            return true;
-        }
-        if RUN_VALUE_FLAGS.contains(&a.as_str()) {
-            it.next();
-        }
-    }
-    false
-}
-
 /// Program, pattern and category of each classification row. The first matching row wins, so
 /// stricter rows come before the looser ones for the same program.
 const RULES: &[(&str, Pattern, &str)] = &[
-    ("acus", Pattern::Subcommand("find"), "acus:find"),
-    ("acus", Pattern::Subcommand("outline"), "acus:outline"),
-    ("acus", Pattern::Subcommand("show"), "acus:show"),
-    ("acus", Pattern::Subcommand("patch"), "acus:patch"),
-    ("acus", Pattern::Subcommand("ctx"), "acus:run"),
-    ("acus", Pattern::Subcommand("diff"), "acus:diff"),
-    ("acus", Pattern::Subcommand("script"), "acus:script"),
-    ("acus", Pattern::SubcommandOperand("run"), "acus:run"),
-    ("acus", Pattern::Subcommand("run"), "acus:batch"),
-    ("acus", Pattern::Subcommand("batch"), "acus:batch"),
-    ("acus", Pattern::Any, "acus:other"),
+    ("acies", Pattern::Subcommand("find"), "acies:find"),
+    ("acies", Pattern::Subcommand("outline"), "acies:outline"),
+    ("acies", Pattern::Subcommand("show"), "acies:show"),
+    ("acies", Pattern::Subcommand("files"), "acies:files"),
+    ("acies", Pattern::Subcommand("map"), "acies:map"),
+    ("acies", Pattern::Subcommand("follow"), "acies:follow"),
+    ("acies", Pattern::Any, "acies:other"),
     ("grep", Pattern::First, "search"),
     ("egrep", Pattern::First, "search"),
     ("fgrep", Pattern::First, "search"),
@@ -180,12 +133,10 @@ const RULES: &[(&str, Pattern, &str)] = &[
     ("git", Pattern::ShowsDiff, "diff"),
 ];
 
-/// Every category a shell command hits, once each, with the shape of the pipeline that triggered
-/// it.
-pub(crate) fn classify_shaped(cmd: &str) -> Vec<(&'static str, Option<String>)> {
-    let mut hits: Vec<(&'static str, Option<String>)> = vec![];
+/// Every category a shell command hits, once each.
+pub(crate) fn classify_shaped(cmd: &str) -> Vec<&'static str> {
+    let mut hits: Vec<&'static str> = Vec::new();
     for pipe in pipelines(cmd) {
-        let shape = shape_pipe(&pipe);
         for (n, stage) in pipe.iter().enumerate() {
             let mut p = program(stage);
             // `find … | xargs grep` searches like a first stage.
@@ -195,8 +146,10 @@ pub(crate) fn classify_shaped(cmd: &str) -> Vec<(&'static str, Option<String>)> 
                 p = program(&p[1 + skip..]);
                 first = true;
             }
-            if let Some(category) = stage_category(cmd, &pipe[n + 1..], p, first) {
-                add_hit(&mut hits, category, &shape);
+            if let Some(category) = stage_category(cmd, &pipe[n + 1..], p, first)
+                && !hits.contains(&category)
+            {
+                hits.push(category);
             }
         }
     }
@@ -236,16 +189,5 @@ fn build_category(rest: &[Vec<String>]) -> &'static str {
         "build-filtered"
     } else {
         "build-unfiltered"
-    }
-}
-
-fn add_hit(hits: &mut Vec<(&'static str, Option<String>)>, category: &'static str, shape: &str) {
-    if !hits.iter().any(|(c, _)| *c == category) {
-        let command = if shape.is_empty() {
-            None
-        } else {
-            Some(shape.to_owned())
-        };
-        hits.push((category, command));
     }
 }

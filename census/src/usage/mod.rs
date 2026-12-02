@@ -2,12 +2,9 @@
 //! Token and tool-call analytics over Claude Code (`~/.claude/projects`), Codex
 //! (`~/.codex/sessions`) and opencode's legacy JSON storage (`~/.local/share/opencode/storage`).
 
-mod bulletin;
 mod claude;
 mod codex;
 mod files;
-mod follow;
-mod guard;
 mod handback;
 mod merge;
 mod opencode;
@@ -15,18 +12,10 @@ mod output;
 pub(crate) mod prices;
 mod read;
 mod returns;
-mod script;
 mod skills;
 pub(crate) mod time;
 mod tools;
 
-pub use bulletin::{
-    guard_follow, refresh_guard_follow, refresh_guard_follow_unless_recent, write_guard_follow,
-};
-pub use follow::{Follow, KindFollow, MIN_SAMPLE, WINDOW_SECS, follow_rates};
-pub use guard::{
-    GuardEntry, ProjectRule, Tally, by_project, by_rule, log_path as guard_log_path, read_log,
-};
 pub use handback::{HandbackWeek, RoleHandbacks};
 pub use output::{ContextBucket, GapBucket, OutputStat};
 pub use prices::{
@@ -34,10 +23,6 @@ pub use prices::{
     refresh as refresh_prices,
 };
 pub use returns::ReturnStat;
-pub use script::{
-    InlineStat, ScriptEntry, ScriptStat, by_script, inline_stat, log_path as script_log_path,
-    read_log as read_script_log,
-};
 pub use skills::SkillStat;
 pub use time::{parse_date, parse_ts};
 pub use tools::group;
@@ -204,10 +189,6 @@ pub struct Report {
     /// Tool-call categories → calls and result characters per agent `[claude, codex]`.
     #[serde(skip)]
     pub categories: BTreeMap<&'static str, CategoryStat>,
-    /// Normalised commands of the categories that bypass acus, with the calls that ran unguarded,
-    /// the intercepted calls and their result characters, most frequent first.
-    #[serde(skip)]
-    pub misses: Vec<MissStat>,
     /// Characters of all tool results.
     pub result_chars: u64,
     pub cost: Cost,
@@ -296,19 +277,6 @@ impl CategoryStat {
     }
 }
 
-/// One normalised command whose category bypasses acus, with the calls that ran unguarded, the
-/// calls the guard denied or rewrote, and their result characters.
-#[derive(Debug, Default, Clone, Serialize)]
-pub struct MissStat {
-    pub category: &'static str,
-    pub command: String,
-    /// Calls that ran unguarded.
-    pub calls: u64,
-    /// Calls of the same shape that the guard denied or rewrote, so they never ran as sent.
-    pub intercepted: u64,
-    pub result_chars: u64,
-}
-
 /// What one transcript file contributes.
 #[derive(Default)]
 pub(crate) struct FileStats {
@@ -374,11 +342,6 @@ pub(crate) struct Call {
     pub explore: bool,
     /// Categories the call hits, see `tools::classify_shaped`.
     pub categories: Vec<&'static str>,
-    /// Per category, the normalised shape of the shell segment that triggered it, or the
-    /// built-in tool's name.
-    pub commands: Vec<(&'static str, String)>,
-    /// Whether the acus guard denied the call or ran it rewritten, so it never ran as sent.
-    pub intercepted: bool,
     pub result_chars: u64,
     /// The skill this call loaded with the `Skill` tool, or printed from a tool's own binary.
     pub skill: Option<(String, &'static str)>,
@@ -391,7 +354,7 @@ pub(crate) fn is_explore_cmd(cmd: &str) -> bool {
         match first.rsplit('/').next().unwrap_or(first) {
             "" | "cd" | "pwd" | "echo" | "printf" | "set" => continue,
             "grep" | "rg" | "sed" | "cat" | "head" | "tail" | "find" | "fd" | "ls" | "wc"
-            | "acus" | "tree" | "nl" => return true,
+            | "acies" | "tree" | "nl" => return true,
             _ => return false,
         }
     }

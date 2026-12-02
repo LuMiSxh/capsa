@@ -30,7 +30,7 @@ pub fn run(a: &Args) -> Outcome {
         let month = (config.mode == Mode::Budget)
             .then(|| limits::month_stored(crate::now_secs(), config.monthly_budget_usd).ok())
             .flatten();
-        let segments = interop::segments(input.session_id.as_deref(), crate::now_secs());
+        let segments = interop::segments(crate::now_secs());
         let line = match month {
             Some(month) => statusline::budget_line(&input, &month, segments),
             None => statusline::line(&input, &snapshots, segments),

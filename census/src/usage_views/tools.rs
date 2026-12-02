@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The `census usage --tools` view: tool categories and the commands that bypass acus.
+//! The `census usage --tools` view: tool categories, their shares and result sizes.
 
 use super::{k, table};
 use capsa_core::render::{Doc, Render};
@@ -22,33 +22,18 @@ struct ToolRow {
     result_max: u64,
 }
 
-/// One command of a category that bypasses acus, as the `--misses` table's JSON.
-#[derive(Serialize)]
-struct MissRow {
-    category: String,
-    command: String,
-    /// Calls that ran unguarded.
-    calls: u64,
-    /// Calls of the same shape that the guard denied or rewrote.
-    intercepted: u64,
-    result_chars: u64,
-}
-
 #[derive(Serialize)]
 pub(crate) struct ToolsView {
     #[serde(skip)]
     sessions: usize,
     tools: Vec<ToolRow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    misses: Option<Vec<MissRow>>,
 }
 
 impl ToolsView {
-    pub(crate) fn new(r: &Report, misses: bool, top: usize) -> Self {
+    pub(crate) fn new(r: &Report) -> Self {
         ToolsView {
             sessions: r.sessions.len(),
             tools: tool_rows(r),
-            misses: misses.then(|| miss_rows(r, top)),
         }
     }
 }
@@ -94,32 +79,6 @@ impl Render for ToolsView {
             "lrrrrrrrrr",
             rows,
         ));
-        if let Some(misses) = &self.misses {
-            doc.section("commands that bypass acus");
-            let rows = misses
-                .iter()
-                .map(|m| {
-                    vec![
-                        m.category.clone(),
-                        m.command.clone(),
-                        m.calls.to_string(),
-                        m.intercepted.to_string(),
-                        k(m.result_chars as f64),
-                    ]
-                })
-                .collect();
-            doc.table(table(
-                &[
-                    "category",
-                    "command",
-                    "calls",
-                    "intercepted",
-                    "result-chars",
-                ],
-                "llrrr",
-                rows,
-            ));
-        }
     }
 }
 
@@ -154,21 +113,6 @@ fn tool_rows(r: &Report) -> Vec<ToolRow> {
                 result_p90: q[1],
                 result_max: q[2],
             }
-        })
-        .collect()
-}
-
-/// The most frequent bypassing commands, at most `top` of them.
-fn miss_rows(r: &Report, top: usize) -> Vec<MissRow> {
-    r.misses
-        .iter()
-        .take(top)
-        .map(|m| MissRow {
-            category: m.category.to_owned(),
-            command: m.command.clone(),
-            calls: m.calls,
-            intercepted: m.intercepted,
-            result_chars: m.result_chars,
         })
         .collect()
 }

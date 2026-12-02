@@ -122,11 +122,9 @@ pub(crate) fn parse(text: &str) -> FileStats {
                 let hits = super::tools::codex_tool(&name, input);
                 st.calls.push(Call {
                     categories: hits.categories,
-                    commands: hits.commands,
                     input_chars: input.len() as u64,
                     explore: shell_explores(input),
                     name,
-                    intercepted: false,
                     result_chars: 0,
                     skill: None,
                 });

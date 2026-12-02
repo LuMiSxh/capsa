@@ -45,7 +45,7 @@ impl Render for SkillsView<'_> {
             rows,
         ));
         doc.line(
-            "source tool is a Skill call; print is `acus self skill` or `census self skill` through \
+            "source tool is a Skill call; print is `acies self skill` or `census self skill` through \
              Bash, named with its --topic",
         );
     }

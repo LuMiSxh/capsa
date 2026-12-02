@@ -63,7 +63,6 @@ fn statusline_still_prints_the_line_when_the_state_dir_is_unwritable() {
 }
 
 const NOW: u64 = 1_791_964_800;
-const BASE: &str = "ctx 44k/400k · 5h 6% · wk 1%\n";
 
 fn bulletin_path(tool: &str) -> String {
     if cfg!(windows) {
@@ -97,98 +96,19 @@ fn line_as(home: &Scratch, session: &str) -> String {
 }
 
 #[test]
-fn deepseek_gate_shows_the_balance_when_open_and_off_when_closed() {
-    let home = Scratch::new("cli-statusline-deepseek");
-    let gate = |open: bool, balance: Value| {
-        json!({"deepseek": {"at": NOW, "ttl": 600,
-            "value": {"open": open, "balance_usd": balance}}})
-    };
-    write_bulletin(&home, "vicarius", &gate(true, json!(8.66)));
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · ds $8.66\n"
-    );
-    write_bulletin(&home, "vicarius", &gate(true, Value::Null));
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · ds open\n"
-    );
-    write_bulletin(&home, "vicarius", &gate(false, json!(8.66)));
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · ds off\n"
-    );
-}
-
-#[test]
 fn update_segment_names_the_tools_with_a_current_newer_release() {
     let home = Scratch::new("cli-statusline-update");
     let now = capsa_core::bulletin::now();
     let release = |at: u64, version: &str, latest: &str| json!({"at": at, "ttl": 86400, "value": {"version": version, "latest": latest}});
-    write_bulletin(&home, "acus-release", &release(now, "0.23.0", "0.24.0"));
+    write_bulletin(&home, "acies-release", &release(now, "0.1.0", "0.2.0"));
     write_bulletin(&home, "pons-release", &release(now, "0.11.0", "0.11.0"));
-    write_bulletin(
-        &home,
-        "vicarius-release",
-        &release(now - 2 * 86400, "0.3.0", "0.4.0"),
-    );
     assert_eq!(
         line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · update acus\n"
+        "ctx 44k/400k · 5h 6% · wk 1% · update acies\n"
     );
     write_bulletin(&home, "census-release", &release(now, "0.7.0", "0.8.0"));
     assert_eq!(
         line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · update acus,census\n"
-    );
-}
-
-#[test]
-fn deepseek_segment_is_absent_when_the_bulletin_is_missing_stale_or_unreadable() {
-    let home = Scratch::new("cli-statusline-deepseek-absent");
-    assert_eq!(line_as(&home, "s1"), BASE);
-    write_bulletin(
-        &home,
-        "vicarius",
-        &json!({"deepseek": {"at": NOW - 601, "ttl": 600,
-            "value": {"open": true, "balance_usd": 8.66}}}),
-    );
-    assert_eq!(line_as(&home, "s1"), BASE);
-    home.write(&bulletin_path("vicarius"), "not json");
-    assert_eq!(line_as(&home, "s1"), BASE);
-}
-
-#[test]
-fn guard_blocks_show_for_their_session_only_and_only_when_positive() {
-    let home = Scratch::new("cli-statusline-guard");
-    write_bulletin(
-        &home,
-        "acus",
-        &json!({"guard_blocks": {"at": NOW, "ttl": 600, "value": {"s1": 3, "s3": 0}}}),
-    );
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · guard 3\n"
-    );
-    assert_eq!(line_as(&home, "s2"), BASE);
-    assert_eq!(line_as(&home, "s3"), BASE);
-    write_bulletin(
-        &home,
-        "vicarius",
-        &json!({"deepseek": {"at": NOW, "ttl": 600,
-            "value": {"open": true, "balance_usd": 8.66}}}),
-    );
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · ds $8.66 · guard 3\n"
-    );
-    write_bulletin(
-        &home,
-        "acus",
-        &json!({"guard_blocks": {"at": NOW - 601, "ttl": 600, "value": {"s1": 3}}}),
-    );
-    assert_eq!(
-        line_as(&home, "s1"),
-        "ctx 44k/400k · 5h 6% · wk 1% · ds $8.66\n"
+        "ctx 44k/400k · 5h 6% · wk 1% · update acies,census\n"
     );
 }

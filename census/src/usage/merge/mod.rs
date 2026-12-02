@@ -6,8 +6,8 @@ use super::prices::write_cost;
 use super::returns::{self, ReturnAcc};
 use super::skills::{self, SkillAcc};
 use super::{
-    ContextBucket, Cost, FileStats, GapBucket, MissStat, OutputStat, Report, Request, Session,
-    SpawnCall, Tokens, ToolStat, handback,
+    ContextBucket, Cost, FileStats, GapBucket, OutputStat, Report, Request, Session, SpawnCall,
+    Tokens, ToolStat, handback,
 };
 use agents::{Spawn, agent_stats};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -65,7 +65,6 @@ struct Acc<'a> {
     compactions: Vec<u64>,
     roles: HashMap<String, Vec<Spawn>>,
     spawns: Vec<(&'a str, &'a SpawnCall)>,
-    misses: HashMap<(&'static str, String), MissAcc>,
     gaps: [GapAcc; 4],
     returns: HashMap<String, ReturnAcc>,
     skills: HashMap<(String, &'static str), SkillAcc>,
@@ -74,7 +73,7 @@ struct Acc<'a> {
 impl<'a> Acc<'a> {
     fn file(&mut self, f: &'a FileStats, side: Side) {
         let mut s = self.take_session(f);
-        add_calls(&mut self.r, &mut self.tools, &mut self.misses, f);
+        add_calls(&mut self.r, &mut self.tools, f);
         skills::add_file(&mut self.skills, f);
         returns::add_file(&mut self.returns, f);
         let mut spawn = self.fold_requests(f, side, &mut s);
@@ -276,25 +275,6 @@ impl<'a> Acc<'a> {
         for s in r.categories.values_mut() {
             s.sizes.sort_unstable();
         }
-        let mut misses: Vec<MissStat> = self
-            .misses
-            .into_iter()
-            .filter(|(_, m)| m.calls > 0)
-            .map(|((category, command), m)| MissStat {
-                category,
-                command,
-                calls: m.calls,
-                intercepted: m.intercepted,
-                result_chars: m.result_chars,
-            })
-            .collect();
-        misses.sort_by(|a, b| {
-            b.calls
-                .cmp(&a.calls)
-                .then(a.category.cmp(b.category))
-                .then(a.command.cmp(&b.command))
-        });
-        r.misses = misses;
         for spawn in self.roles.values().flatten() {
             r.cache.add(&spawn.cache);
         }
@@ -392,15 +372,7 @@ fn quantiles(mut values: Vec<u64>) -> [u64; 3] {
 }
 
 /// Adds one transcript's tool calls to the tool, category and chain statistics.
-///
-/// A miss counts the calls of a shape that ran unguarded; a call the guard denied or rewrote is
-/// tallied as intercepted and adds neither a call nor result characters.
-fn add_calls(
-    r: &mut Report,
-    tools: &mut HashMap<String, ToolStat>,
-    misses: &mut HashMap<(&'static str, String), MissAcc>,
-    f: &FileStats,
-) {
+fn add_calls(r: &mut Report, tools: &mut HashMap<String, ToolStat>, f: &FileStats) {
     let mut run = 0u64;
     let agent = usize::from(f.agent == "codex");
     for c in &f.calls {
@@ -417,18 +389,6 @@ fn add_calls(
             s.calls[agent] += 1;
             s.result_chars[agent] += c.result_chars;
             s.sizes.push(c.result_chars);
-            // Every category outside `acus:*` is a call the guard never sees.
-            if !cat.starts_with("acus:")
-                && let Some((_, command)) = c.commands.iter().find(|(c, _)| *c == cat)
-            {
-                let m = misses.entry((cat, command.clone())).or_default();
-                if c.intercepted {
-                    m.intercepted += 1;
-                } else {
-                    m.calls += 1;
-                    m.result_chars += c.result_chars;
-                }
-            }
         }
         if c.explore {
             run += 1;
@@ -446,16 +406,6 @@ fn add_calls(
             })
             .result_chars += f.orphan_result_chars;
     }
-}
-
-/// The calls of one command shape that bypasses acus.
-#[derive(Default)]
-struct MissAcc {
-    /// Calls that ran unguarded.
-    calls: u64,
-    /// Calls the guard denied or rewrote.
-    intercepted: u64,
-    result_chars: u64,
 }
 
 fn close_chain(c: &mut super::Chains, run: &mut u64) {

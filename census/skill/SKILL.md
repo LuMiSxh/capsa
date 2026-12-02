@@ -1,6 +1,6 @@
 ---
 name: census
-description: Reports the running Claude Code session's context size, subscription limits, cost and usage through the census CLI. For the main agent only; subagents do not run it. Use when a `census:` hook line appears; before large parallel agent batches; when deciding whether to hand off or compact; for questions about context, the five-hour or weekly limit, cost, providers or usage; and for history questions about subagent hand-backs, guard blocks and tool use over past days.
+description: Reports the running Claude Code session's context size, subscription limits, cost and usage through the census CLI. For the main agent only; subagents do not run it. Use when a `census:` hook line appears; before large parallel agent batches; when deciding whether to hand off or compact; for questions about context, the five-hour or weekly limit, cost, providers or usage; and for history questions about subagent hand-backs and tool use over past days.
 ---
 
 # census
@@ -11,29 +11,27 @@ subagents cost. For the main agent only; subagents do not run it.
 
 ## Commands
 
-| Task                                                                                                  | Command                                 |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Check the context against the compaction threshold                                                    | `census context`                        |
-| Check the 5h and weekly windows, forecast, reset                                                      | `census limits`                         |
-| Summarize this session: requests, cost, subagents, context                                            | `census session`                        |
-| Totals, cost, providers, top models, sessions, tools                                                  | `census usage`                          |
-| Only one provider: a price-table provider or one from `[provider_prefixes]`                           | `census usage --provider deepseek`      |
-| Requests, weighted tokens, cost, unpriced count and billing per provider                              | `census usage --providers`              |
-| Models the price list cannot price, with provider, requests and weighted tokens                       | `census usage --unknown`                |
-| Spawns per role, models, cache hit rate, cache rewrites                                               | `census usage --agents`                 |
-| Output split into thinking, visible text and tool JSON, per role                                      | `census usage --output`                 |
-| Cache gaps, expired-cache rewrite cost, and cost by context size                                      | `census usage --cache`                  |
-| Subagent returns per role: launch result, completion notification, final words                        | `census usage --returns`                |
-| Skills loaded with the `Skill` tool or printed through `acus self skill`                              | `census usage --skills`                 |
-| How agents search, read, edit and build, and what the acus guard misses                               | `census usage --tools --misses`         |
-| acus guard decisions per rule with follow rates by kind, per project with `--by-project`, and escapes | `census usage --guard`                  |
-| Runs of saved acus scripts: runs, failures, median duration, last use, repo                           | `census usage --scripts`                |
-| Senior-worker hand-backs per week, and per role with the median minutes to hand back                  | `census usage --handbacks`              |
-| Requests before and after a UTC date, with the change                                                 | `census usage --compare 2026-10-01`     |
-| Expected cost by weekday, hour or reset cycle                                                         | `census usage --by weekday`             |
-| Only recent days or one working directory                                                             | `census usage --days 7 --project capsa` |
-| opencode's legacy JSON storage (not its current SQLite sessions)                                      | `census usage --opencode-dir DIR`       |
-| Fewer rows or stable JSON                                                                             | `census usage --top 5 --json`           |
+| Task                                                                                 | Command                                 |
+| ------------------------------------------------------------------------------------ | --------------------------------------- |
+| Check the context against the compaction threshold                                   | `census context`                        |
+| Check the 5h and weekly windows, forecast, reset                                     | `census limits`                         |
+| Summarize this session: requests, cost, subagents, context                           | `census session`                        |
+| Totals, cost, providers, top models, sessions, tools                                 | `census usage`                          |
+| Only one provider: a price-table provider or one from `[provider_prefixes]`          | `census usage --provider deepseek`      |
+| Requests, weighted tokens, cost, unpriced count and billing per provider             | `census usage --providers`              |
+| Models the price list cannot price, with provider, requests and weighted tokens      | `census usage --unknown`                |
+| Spawns per role, models, cache hit rate, cache rewrites                              | `census usage --agents`                 |
+| Output split into thinking, visible text and tool JSON, per role                     | `census usage --output`                 |
+| Cache gaps, expired-cache rewrite cost, and cost by context size                     | `census usage --cache`                  |
+| Subagent returns per role: launch result, completion notification, final words       | `census usage --returns`                |
+| Skills loaded with the `Skill` tool or printed through `acies self skill`            | `census usage --skills`                 |
+| How agents search, read, edit and build                                              | `census usage --tools`                  |
+| Senior-worker hand-backs per week, and per role with the median minutes to hand back | `census usage --handbacks`              |
+| Requests before and after a UTC date, with the change                                | `census usage --compare 2026-10-01`     |
+| Expected cost by weekday, hour or reset cycle                                        | `census usage --by weekday`             |
+| Only recent days or one working directory                                            | `census usage --days 7 --project capsa` |
+| opencode's legacy JSON storage (not its current SQLite sessions)                     | `census usage --opencode-dir DIR`       |
+| Fewer rows or stable JSON                                                            | `census usage --top 5 --json`           |
 
 Every command takes `--json`. Exit 1 means no data yet, not an error. opencode keeps current
 sessions in SQLite, which census does not read; `census self doctor` reports the paths.
@@ -42,7 +40,7 @@ sessions in SQLite, which census does not read; `census self doctor` reports the
 
 - This week in one project: `census usage --days 7 --project capsa --top 5`.
 - Reset-relative pattern after two weeks of snapshots: `census usage --days 30 --by cycle`.
-- Guard decisions and escapes this month: `census usage --days 30 --guard`.
+- Tool adoption this month: `census usage --days 30 --tools`.
 
 ## Reading the numbers
 
@@ -53,11 +51,8 @@ sessions in SQLite, which census does not read; `census self doctor` reports the
 - **Cache.** `census usage --cache` buckets requests by the pause before them; a rewrite is a
   cache write over 5k tokens after a pause over 5 min, and its cost is what those writes bill.
   The second table is cost by context size, per main and subagent.
-- **Skills.** `census usage --skills` counts `Skill` calls and `acus self skill` or
+- **Skills.** `census usage --skills` counts `Skill` calls and `acies self skill` or
   `census self skill` prints, so a skill that is never loaded through the tool still shows.
-- **Guard follow.** `census usage --guard` shows an overall follow rate and one per kind. A
-  rewrite is automatic, so its rate reads differently from a deny or a hint: use the deny and
-  hint columns to judge whether the guidance changes behavior.
 - **Context.** `census context` prints the tokens against the compaction threshold and the tokens
   left. The hook writes `census: context 180k of 300k (compaction at 300k).` at 60% and suggests a
   handoff at 80%. Near or over 80%, at a stable task boundary, suggest a handoff to the user with the

@@ -3,37 +3,11 @@
 
 use super::time::parse_ts;
 use super::{Call, Compaction, FileStats, Request, SpawnCall, is_explore_cmd, text_chars};
-use crate::transcript::{Attachment, Record, records};
+use crate::transcript::{Record, records};
 use serde::Deserialize;
-use serde_json::{Value, value::RawValue};
+use serde_json::value::RawValue;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
-
-/// The guard's note on a call it ran rewritten; Claude Code records it as an attachment tied to
-/// the call.
-const REWRITE_MARKER: &str = "The command was rewritten, not refused";
-
-/// Every acus guard refusal names the acus command to use instead. Another PreToolUse hook's
-/// refusal reaches the transcript with the same `hook error:` envelope, so this is what tells
-/// them apart.
-const GUARD_MARKER: &str = "acus ";
-
-impl Attachment {
-    /// Whether this is the guard's note that it ran the call in its rewritten form.
-    fn rewrote(&self) -> bool {
-        self.kind.as_deref() == Some("hook_additional_context")
-            && self
-                .content
-                .as_ref()
-                .and_then(Value::as_array)
-                .is_some_and(|lines| {
-                    lines
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .any(|c| c.contains(REWRITE_MARKER))
-                })
-    }
-}
+use std::collections::HashMap;
 
 #[derive(Deserialize)]
 struct Block<'a> {
@@ -48,19 +22,6 @@ struct Block<'a> {
     content: Option<&'a RawValue>,
     #[serde(borrow)]
     text: Option<Cow<'a, str>>,
-}
-
-impl Block<'_> {
-    /// Whether the result is the guard's refusal, which Claude Code records as a hook error.
-    fn guard_denial(&self) -> bool {
-        let content = self.content.map(RawValue::get).unwrap_or("");
-        let Ok(v) = serde_json::from_str::<Value>(content) else {
-            return false;
-        };
-        v.as_str().is_some_and(|s| {
-            s.starts_with("PreToolUse:") && s.contains("hook error:") && s.contains(GUARD_MARKER)
-        })
-    }
 }
 
 #[derive(Deserialize)]
@@ -87,8 +48,6 @@ struct Parser {
     st: FileStats,
     /// The index in `st.calls` of each call by its tool-use id.
     tool_of: HashMap<String, usize>,
-    /// The ids of the calls that the guard denied or rewrote.
-    intercepted: HashSet<String>,
     /// Set by a compaction; the next request is the first one after it.
     after_compact: bool,
 }
@@ -111,9 +70,6 @@ impl Parser {
         let ts = r.timestamp.and_then(parse_ts).unwrap_or(0);
         if r.kind == Some("system") && r.subtype == Some("compact_boundary") {
             self.compaction(r, ts);
-        }
-        if let Some(id) = rewritten_call(&r.attachment) {
-            self.intercepted.insert(id.to_owned());
         }
         let Some(message) = &r.message else {
             return;
@@ -190,11 +146,9 @@ impl Parser {
         let skill = skill_of(&name, input);
         self.st.calls.push(Call {
             categories: hits.categories,
-            commands: hits.commands,
             input_chars: input.len() as u64,
             explore,
             name,
-            intercepted: false,
             result_chars: 0,
             skill,
         });
@@ -233,11 +187,6 @@ impl Parser {
 
     fn tool_result(&mut self, b: &Block<'_>, ts: u64) {
         let chars = b.content.map_or(0, |c| text_chars(c.get()));
-        if b.guard_denial()
-            && let Some(id) = b.tool_use_id
-        {
-            self.intercepted.insert(id.to_owned());
-        }
         match b.tool_use_id.and_then(|id| self.tool_of.get(id).copied()) {
             Some(i) => self.st.calls[i].result_chars += chars,
             None => self.st.orphan_result_chars += chars,
@@ -254,13 +203,8 @@ impl Parser {
         }
     }
 
-    /// Marks the calls that the guard's denial or rewrite notes name as intercepted.
-    fn finish(mut self) -> FileStats {
-        for id in &self.intercepted {
-            if let Some(&i) = self.tool_of.get(id) {
-                self.st.calls[i].intercepted = true;
-            }
-        }
+    /// Finishes the parse.
+    fn finish(self) -> FileStats {
         self.st
     }
 }
@@ -305,7 +249,7 @@ fn skill_of(name: &str, input: &str) -> Option<(String, &'static str)> {
     let words: Vec<&str> = cmd.split_whitespace().collect();
     let at = words.iter().position(|w| *w == "self")?;
     let tool = *words.get(at.checked_sub(1)?)?;
-    if !matches!(tool, "acus" | "census") || words.get(at + 1).copied() != Some("skill") {
+    if !matches!(tool, "acies" | "census") || words.get(at + 1).copied() != Some("skill") {
         return None;
     }
     let topic = words
@@ -321,12 +265,6 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
     let start = text.find(open)? + open.len();
     let end = text.get(start..)?.find(close)? + start;
     text.get(start..end)
-}
-
-/// The call whose rewrite an attachment records, when it is the guard's rewrite note.
-fn rewritten_call(attachment: &Option<Attachment>) -> Option<&str> {
-    let a = attachment.as_ref()?;
-    a.rewrote().then_some(a.tool_use_id.as_deref()).flatten()
 }
 
 fn blocks(content: &str) -> Vec<Block<'_>> {

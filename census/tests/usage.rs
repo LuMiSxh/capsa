@@ -80,7 +80,7 @@ fn output_gaps_returns_and_skills_come_from_the_transcripts() {
         r#"{"type":"user","timestamp":"2026-10-02T09:10:30.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"a1","content":"launched"}]}}"#.to_owned(),
         r#"{"type":"user","timestamp":"2026-10-02T09:11:00.000Z","message":{"role":"user","content":"<task-notification>\n<tool-use-id>a1</tool-use-id>\n<result>done well</result>\n</task-notification>"}}"#.to_owned(),
         r#"{"type":"assistant","timestamp":"2026-10-02T09:11:00.000Z","message":{"id":"m3","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":5},"content":[{"type":"tool_use","id":"s1","name":"Skill","input":{"skill":"agents-md"}}]}}"#.to_owned(),
-        r#"{"type":"assistant","timestamp":"2026-10-02T09:12:00.000Z","message":{"id":"m4","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":5},"content":[{"type":"tool_use","id":"s2","name":"Bash","input":{"command":"acus self skill --topic script"}}]}}"#.to_owned(),
+        r#"{"type":"assistant","timestamp":"2026-10-02T09:12:00.000Z","message":{"id":"m4","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":5},"content":[{"type":"tool_use","id":"s2","name":"Bash","input":{"command":"acies self skill"}}]}}"#.to_owned(),
     ]
     .join("\n");
     fs::write(d.path().join("-x-Proj/s1.jsonl"), format!("{main}\n")).unwrap();
@@ -151,7 +151,7 @@ fn output_gaps_returns_and_skills_come_from_the_transcripts() {
             .unwrap_or_else(|| panic!("{name}/{source}"))
     };
     assert_eq!(skill("agents-md", "tool").calls, 1);
-    assert_eq!(skill("acus:script", "print").calls, 1);
+    assert_eq!(skill("acies", "print").calls, 1);
 }
 
 #[test]
@@ -226,12 +226,12 @@ fn agents_one_row_per_role() {
     assert_eq!(r.sessions.len(), 1);
 }
 
-const CLAUDE_RESULTS: &str = r#"{"type":"assistant","message":{"id":"r1","model":"opus","usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"tool_use","id":"a1","name":"Bash","input":{"command":"acus find 'x' --block"}},{"type":"tool_use","id":"a2","name":"Bash","input":{"command":"acus show a.rs:1-5"}},{"type":"tool_use","id":"a3","name":"Read","input":{"file_path":"a"}},{"type":"tool_use","id":"a4","name":"Bash","input":{"command":"cat > notes.md <<'EOF'\nhi\nEOF"}}]}}
+const CLAUDE_RESULTS: &str = r#"{"type":"assistant","message":{"id":"r1","model":"opus","usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"tool_use","id":"a1","name":"Bash","input":{"command":"acies find 'x' --block"}},{"type":"tool_use","id":"a2","name":"Bash","input":{"command":"acies show a.rs:1-5"}},{"type":"tool_use","id":"a3","name":"Read","input":{"file_path":"a"}},{"type":"tool_use","id":"a4","name":"Bash","input":{"command":"cat > notes.md <<'EOF'\nhi\nEOF"}}]}}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"a1","content":"0123456789"},{"type":"tool_result","tool_use_id":"a2","content":[{"type":"text","text":"héllo"}]},{"type":"tool_result","tool_use_id":"a3","content":"abc"}]}}
 "#;
 
 const CODEX_JS: &str = r#"{"type":"session_meta","payload":{"cwd":"/y/Other"}}
-{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"tools.exec_command({cmd: \"acus find 'x' --block\"})","call_id":"c1"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"tools.exec_command({cmd: \"acies find 'x' --block\"})","call_id":"c1"}}
 {"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"héllo"}}
 "#;
 
@@ -244,15 +244,15 @@ fn result_chars_follow_their_call() {
         codex_root: Some(d.path().join("none")),
         ..Default::default()
     });
-    assert_eq!(r.categories["acus:find"].result_chars, [10, 0]);
-    assert_eq!(r.categories["acus:show"].result_chars, [5, 0]);
+    assert_eq!(r.categories["acies:find"].result_chars, [10, 0]);
+    assert_eq!(r.categories["acies:show"].result_chars, [5, 0]);
     assert_eq!(r.categories["read"].result_chars, [3, 0]);
     assert_eq!(r.result_chars, 18);
     assert_eq!(r.categories["edit-shell"].calls, [1, 0]);
 }
 
 #[test]
-fn category_result_sizes_have_quantiles_and_misses() {
+fn category_result_sizes_have_quantiles() {
     let sizes = [1, 2, 3, 100];
     let mut lines = vec![];
     for (i, n) in sizes.iter().enumerate() {
@@ -271,15 +271,10 @@ fn category_result_sizes_have_quantiles_and_misses() {
     assert_eq!(read.sizes, [1, 2, 3, 100]);
     // The percentile index matches the context percentiles: `len * q`.
     assert_eq!(read.result_quantiles(), [3, 100, 100]);
-    let miss = r.misses.iter().find(|m| m.category == "read").unwrap();
-    assert_eq!(
-        (miss.command.as_str(), miss.calls, miss.result_chars),
-        ("cat", 4, 106)
-    );
 }
 
 #[test]
-fn escaped_codex_acus_call_is_counted() {
+fn codex_acies_call_is_counted() {
     let d = tempfile::tempdir().unwrap();
     fs::write(d.path().join("rollout-a.jsonl"), CODEX_JS).unwrap();
     let r = report(&UsageOpts {
@@ -287,7 +282,7 @@ fn escaped_codex_acus_call_is_counted() {
         codex_root: Some(d.path().into()),
         ..Default::default()
     });
-    let s = &r.categories["acus:find"];
+    let s = &r.categories["acies:find"];
     assert_eq!((s.calls, s.result_chars), ([0, 1], [0, 5]));
 }
 

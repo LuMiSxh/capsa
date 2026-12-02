@@ -13,11 +13,10 @@ its sessions in SQLite, which census does not read.
 
 ## Layout
 
-Paths are relative to `census/`. census depends on `capsa-core` only, never on an `acus-*` crate.
+Paths are relative to `census/`. census depends on `capsa-core` only.
 
-- `src/main.rs`: the clap CLI. One `src/cmd_<name>.rs` per command: `cmd_usage.rs` (`census usage`,
-  including the `--guard` and `--scripts` readers for acus's `guard.jsonl` and `script.jsonl`, and
-  `--by`), `cmd_context.rs`,
+- `src/main.rs`: the clap CLI. One `src/cmd_<name>.rs` per command: `cmd_usage.rs` (`census usage`
+  and `--by`), `cmd_context.rs`,
   `cmd_session.rs`, `cmd_statusline.rs`, `cmd_prune.rs`, `cmd_limits.rs` (the plan and budget views),
   cmd_hook.rs (stdin cap, 150 ms limits deadline, printing), `cmd_self.rs` (`self
 skill|setup|config|doctor|update|uninstall`; update and uninstall need feature `cmd-update`, on by
@@ -42,15 +41,12 @@ skill|setup|config|doctor|update|uninstall`; update and uninstall need feature `
   spend, `daily.rs` the daily limit of the budget mode, `error.rs`, `tests.rs`.
 - `src/usage/`: transcript analytics. `mod.rs` builds the report and lists the `*.jsonl` files,
   `claude.rs` and `codex.rs` parse transcripts, `opencode.rs` reads opencode's legacy JSON
-  storage, `guard.rs` and `script.rs` read acus's
-  `guard.jsonl` and `script.jsonl`, `follow.rs` derives the follow rate of each guard rule and kind,
-  `output.rs` owns the output, cache-gap and context buckets, `returns.rs` the subagent returns,
-  `skills.rs` the skill use, `bulletin.rs` writes census's own status bulletin, `tools/` classifies
-  tool calls (`classify.rs` rules, `codex.rs` arguments, `pipelines.rs` parsing, `shape.rs`
-  grouping), `prices/` holds the list prices (see Gotchas), `merge/` folds the files into the
-  report (`agents.rs` summarises the subagent spawns), `handback.rs` counts hand-backs, `files.rs`
-  selects the roots and resolves the roles, `read.rs` reads files in parallel, `time.rs` does dates
-  and ISO weeks.
+  storage, `output.rs` owns the output, cache-gap and context buckets, `returns.rs` the subagent
+  returns, `skills.rs` the skill use, `tools/` classifies tool calls (`classify.rs` rules,
+  `codex.rs` arguments, `pipelines.rs` parsing, `shape.rs` program and flag helpers), `prices/`
+  holds the list prices (see Gotchas), `merge/` folds the files into the report (`agents.rs`
+  summarises the subagent spawns), `handback.rs` counts hand-backs, `files.rs` selects the roots
+  and resolves the roles, `read.rs` reads files in parallel, `time.rs` does dates and ISO weeks.
 - `src/usage_views/`: the table views of `census usage` (`--by`, `--agents`, `--handbacks`,
   `--compare`, `--tools`, `--output`, `--cache`, `--returns`, `--skills`), one module each, and the
   formatting helpers the report commands share (`k`, `usd`, `money`, `rate`) in `mod.rs`.
@@ -67,8 +63,7 @@ skill|setup|config|doctor|update|uninstall`; update and uninstall need feature `
 - `src/session.rs`: which transcript is the session, and the summary of a session with its
   subagents.
 - `src/statusline.rs`: the statusLine input, its limit snapshots and the status line text.
-- `src/interop.rs`: the capsa bulletins of vicarius and acus, and the release bulletins, read as
-  status line segments.
+- `src/interop.rs`: the release bulletins, read as status line segments.
 - `data/prices.snapshot.json`: the price table built into the binary, trimmed from LiteLLM's file
   (see Commands to regenerate it).
 - `src/transcript.rs`: the transcript records that the session and context views read.
@@ -103,9 +98,9 @@ Shared rules: see root AGENTS.md.
 - `census statusline` exits 0 and prints nothing unless `--line` is given. It never updates the
   ledger, so it stays fast, and it appends a snapshot only when a window's reading differs from the
   last one.
-- `--guard` reads acus's `guard.jsonl` from `capsa_core::paths::log_file("acus", ...)` as acus
-  writes it. `rule` is a free string: names from older
-  acus versions (such as `git-log`) must still parse, so do not validate rule names.
+- `--tools` classifies shell commands and built-in tool calls into categories: `acies find`,
+  `show`, `outline`, `files`, `map` and `follow` count as explore, and grep, sed, python and the
+  build tools keep their categories. A call counts once per category it hits.
 - `census hook` exits 0 on every path and prints nothing on any error or for a subagent (input with
   `agent_id`). Keep it free of `unwrap`, indexing and panics: `panic = "abort"` makes one a failed
   hook on every prompt. Limits are skipped after 150 ms. Levels are kept per session in
@@ -121,10 +116,9 @@ Shared rules: see root AGENTS.md.
 
 ## Gotchas
 
-- The walk does not read `.gitignore` files, which acus's walk did. Transcript directories are not
-  expected to be ignored.
-- The guard log is in acus's state directory, not its config directory. `CLAUDE_CONFIG_DIR` moves
-  the transcripts and the settings that the threshold reads.
+- The walk does not read `.gitignore` files. Transcript directories are not expected to be
+  ignored.
+- `CLAUDE_CONFIG_DIR` moves the transcripts and the settings that the threshold reads.
 - opencode's global config is `~/.config/opencode`; its current data is SQLite. The skill target and
   `self setup` use the conventional `~/.config/opencode`, while doctor reports the effective
   `OPENCODE_CONFIG_DIR`/`XDG_CONFIG_HOME` path. `self setup` installs the skill for Codex and

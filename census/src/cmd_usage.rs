@@ -5,19 +5,16 @@
 use crate::now_secs;
 use crate::out::Out;
 use crate::usage_views::{
-    AgentsView, ByView, CacheView, CompareOut, GuardView, HandbacksView, OutputView, ProvidersView,
-    ReturnsView, ScriptsView, SkillsView, ToolsView, UnknownView, cost_rows, k, money,
-    provider_kind, rate, sizes_text, table,
+    AgentsView, ByView, CacheView, CompareOut, HandbacksView, OutputView, ProvidersView,
+    ReturnsView, SkillsView, ToolsView, UnknownView, cost_rows, k, money, provider_kind, rate,
+    sizes_text, table,
 };
 use anyhow::Result;
 use capsa_core::exit::Outcome;
 use capsa_core::render::{Doc, Render, emit};
 use census::config::Config;
 use census::limits::{self, Kind};
-use census::usage::{
-    Report, UsageOpts, WEIGHTS, by_script, compare, guard_log_path, inline_stat, parse_date,
-    read_log, read_script_log, refresh_prices, report, script_log_path, write_guard_follow,
-};
+use census::usage::{Report, UsageOpts, WEIGHTS, compare, parse_date, refresh_prices, report};
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -52,25 +49,9 @@ pub struct Args {
     /// the current SQLite database.
     #[arg(long, value_parser = capsa_core::cli::home::<PathBuf>)]
     opencode_dir: Option<PathBuf>,
-    /// Count how agents search, read, edit and build (acus vs grep, sed, python, built-in tools).
+    /// Count how agents search, read, edit and build (acies vs grep, sed, python, built-in tools).
     #[arg(long)]
     tools: bool,
-    /// With --tools: the most frequent commands of the categories that bypass acus, with their
-    /// calls and result characters.
-    #[arg(long, requires = "tools")]
-    misses: bool,
-    /// Count `acus guard` decisions per rule, how often the agent followed each one, and list the
-    /// calls run through its escape.
-    #[arg(long)]
-    guard: bool,
-    /// With --guard: the decisions per project and rule, so a rule that keeps firing in one repo
-    /// shows.
-    #[arg(long, requires = "guard")]
-    by_project: bool,
-    /// Runs of saved acus scripts: per name and scope, runs, failures, median duration, last use
-    /// and the most common repository.
-    #[arg(long)]
-    scripts: bool,
     /// One row per role (main, worker, worker-lite, ...): spawns, models, requests, preamble size,
     /// cost, cache hit rate, and cache rewrites (expired-cache writes, unexpected busts and compactions).
     #[arg(long)]
@@ -86,7 +67,7 @@ pub struct Args {
     /// thinking share.
     #[arg(long)]
     returns: bool,
-    /// Skills loaded with the `Skill` tool or printed through `acus self skill` or `census self skill`.
+    /// Skills loaded with the `Skill` tool or printed through `acies self skill` or `census self skill`.
     #[arg(long)]
     skills: bool,
     /// Spawns per ISO week and hand-backs: a senior-worker spawn within 30 min after a worker
@@ -127,12 +108,6 @@ fn by(kind: &str, out: &Out) -> Result<Outcome> {
 }
 
 pub fn run(a: Args, out: &Out) -> Result<Outcome> {
-    if a.scripts {
-        return scripts(&a, out);
-    }
-    if a.guard {
-        return guard(&a, out);
-    }
     let config = Config::load();
     refresh_prices(now_secs(), config.prices_refresh_days);
     if let Some(name) = &a.provider {
@@ -185,7 +160,7 @@ pub fn run(a: Args, out: &Out) -> Result<Outcome> {
         });
     }
     if a.tools {
-        return emit(&ToolsView::new(&r, a.misses, a.top), out.format);
+        return emit(&ToolsView::new(&r), out.format);
     }
     if a.handbacks {
         let view = HandbacksView {
@@ -390,43 +365,4 @@ fn tools(doc: &mut Doc, r: &Report, top: usize) {
     if hidden > 0 {
         doc.more(hidden, "census usage --top N");
     }
-}
-
-/// `census usage --scripts`: the runs of saved acus scripts per name and scope, from the log acus
-/// writes beside `guard.jsonl`.
-fn scripts(a: &Args, out: &Out) -> Result<Outcome> {
-    let now = now_secs();
-    let path = script_log_path().unwrap_or_default();
-    let since = a.days.map_or(0, |d| now.saturating_sub(d * 86_400));
-    let entries = read_script_log(since, a.project.as_deref());
-    let stats = by_script(&entries);
-    let inline = inline_stat(&entries);
-    let body = ScriptsView::new(path.display().to_string(), &stats, inline, a.top, now);
-    let outcome = emit(&body, out.format)?;
-    Ok(if entries.is_empty() {
-        Outcome::Empty
-    } else {
-        outcome
-    })
-}
-
-/// `census usage --guard`: the guard's decisions per rule, or per project with `--by-project`, then
-/// the latest escaped calls. Without `--days` or `--project` it also writes the follow rates to the
-/// census bulletin, which the SessionStart path reads.
-fn guard(a: &Args, out: &Out) -> Result<Outcome> {
-    let now = now_secs();
-    let path = guard_log_path().unwrap_or_default();
-    let since = a.days.map_or(0, |d| now.saturating_sub(d * 86_400));
-    let entries = read_log(since, a.project.as_deref());
-    if a.days.is_none() && a.project.is_none() {
-        // A failed write only leaves acus without follow rates; the report still prints.
-        write_guard_follow(&entries, now).ok();
-    }
-    let body = GuardView::new(path.display().to_string(), &entries, a.top, a.by_project);
-    let outcome = emit(&body, out.format)?;
-    Ok(if entries.is_empty() {
-        Outcome::Empty
-    } else {
-        outcome
-    })
 }

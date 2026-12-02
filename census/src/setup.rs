@@ -43,7 +43,8 @@ const fn hook(event: &'static str) -> HookSpec {
     HookSpec {
         event,
         matcher: None,
-        command: HOOK,
+        command: std::borrow::Cow::Borrowed(HOOK),
+        command_windows: None,
         owns: owns_hook,
         legacy: None,
     }

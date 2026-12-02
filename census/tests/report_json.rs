@@ -10,11 +10,8 @@
 )]
 
 mod common;
-#[path = "common/state.rs"]
-mod state;
 
 use common::Scratch;
-use state::tool_state;
 
 /// Where census reads its config under a scratch home: macOS ignores `XDG_CONFIG_HOME`.
 const CONFIG_FILE: &str = if cfg!(target_os = "macos") {
@@ -150,7 +147,7 @@ fn claude_fixture(home: &Scratch) {
                 "message": {"id": "m5", "model": "claude-opus-5-5",
                     "usage": {"input_tokens": 1, "output_tokens": 5},
                     "content": [{"type": "tool_use", "id": "k2", "name": "Bash",
-                        "input": {"command": "acus self skill --topic script"}}]}}),
+                        "input": {"command": "acies self skill"}}]}}),
             json!({"type": "system", "subtype": "compact_boundary", "timestamp": "2026-10-03T10:07:00.000Z"}),
         ]),
     );
@@ -162,7 +159,7 @@ fn claude_fixture(home: &Scratch) {
                 "usage": {"input_tokens": 100, "cache_read_input_tokens": 5000, "output_tokens": 50,
                     "output_tokens_details": {"thinking_tokens": 30}},
                 "content": [{"type": "text", "text": "worker final report"},
-                    {"type": "tool_use", "id": "t5", "name": "Bash", "input": {"command": "acus find x"}}]}}),
+                    {"type": "tool_use", "id": "t5", "name": "Bash", "input": {"command": "acies find x"}}]}}),
         ]),
     );
     home.write(
@@ -185,21 +182,6 @@ fn provider_fixture(home: &Scratch) {
             json!({"type": "assistant", "timestamp": "2026-10-14T08:02:10.000Z",
                 "message": {"id": "m3", "model": "kimi-k2",
                     "usage": {"input_tokens": 3000, "output_tokens": 300}}}),
-        ]),
-    );
-}
-
-/// The acus guard log: a deny, a hint and an escaped call, in the format acus writes.
-fn guard_fixture(home: &Scratch) {
-    home.write(
-        &tool_state("acus", "guard.jsonl"),
-        &jsonl(&[
-            json!({"ts": 1791900000, "session": "s1", "cwd": "/work/app", "tool": "Bash",
-                "rule": "grep", "kind": "deny", "call": "grep -r x ."}),
-            json!({"ts": 1791900100, "session": "s1", "cwd": "/work/app", "tool": "Bash",
-                "rule": "git-log", "kind": "hint", "call": "git log -5"}),
-            json!({"ts": 1791900200, "session": "s1", "cwd": "/work/app", "tool": "Bash",
-                "rule": "sed", "kind": "escape", "call": "sed -n 1,5p a\nb"}),
         ]),
     );
 }
@@ -355,19 +337,6 @@ fn usage_output_cache_returns_skills_json_are_unchanged() {
         let out = run(&["--json", "usage", &format!("--{view}")]);
         golden(&format!("usage_{view}"), &out, home.path(), 0);
     }
-}
-
-#[test]
-fn usage_guard_json_is_unchanged() {
-    let home = Scratch::new("golden-guard");
-    guard_fixture(&home);
-    let out = census(
-        home.path(),
-        home.path(),
-        &["--json", "usage", "--guard"],
-        "",
-    );
-    golden("usage_guard", &out, home.path(), 0);
 }
 
 #[test]

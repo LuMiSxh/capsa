@@ -40,9 +40,9 @@ const PROMPT_KEY: &str = "prompt:";
 /// Marks a session that has seen the usage-history hint.
 const USAGE_HINT_KEY: &str = "usage:";
 /// Points a history question at the report commands instead of the transcripts.
-const USAGE_HINT: &str = "census: for usage history (hand-backs, guard blocks, tool use, cost by \
-day or role) run `census usage` (`--handbacks`, `--guard`, `--tools`, `--days N`) or `census \
-session`; do not read ~/.claude transcripts.";
+const USAGE_HINT: &str = "census: for usage history (hand-backs, tool use, cost by day or \
+role) run `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session`; do not \
+read ~/.claude transcripts.";
 
 /// Returns the messages for the levels crossed and not yet in `shown`, and records them there.
 /// A context below the re-arm share clears the context levels; when one was shown, the message

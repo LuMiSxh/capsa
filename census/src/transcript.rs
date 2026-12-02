@@ -4,7 +4,7 @@
 
 use crate::usage::Tokens;
 use serde::Deserialize;
-use serde_json::{Value, value::RawValue};
+use serde_json::value::RawValue;
 use std::fs::Metadata;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -35,7 +35,6 @@ pub(crate) struct Record<'a> {
     pub compact: Option<CompactMeta>,
     #[serde(borrow)]
     pub message: Option<Message<'a>>,
-    pub attachment: Option<Attachment>,
 }
 
 /// The context before and after a compaction, as Claude Code writes them on a `compact_boundary`.
@@ -45,17 +44,6 @@ pub(crate) struct CompactMeta {
     pub pre_tokens: Option<u64>,
     #[serde(rename = "postTokens")]
     pub post_tokens: Option<u64>,
-}
-
-/// The fields of an attachment record that the readers use.
-#[derive(Deserialize)]
-pub(crate) struct Attachment {
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
-    #[serde(rename = "toolUseID")]
-    pub tool_use_id: Option<String>,
-    /// Any JSON shape: an attachment must not drop the record it belongs to.
-    pub content: Option<Value>,
 }
 
 #[derive(Deserialize)]
