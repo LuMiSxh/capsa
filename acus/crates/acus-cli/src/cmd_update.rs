@@ -67,6 +67,7 @@ fn skill_target() -> Result<&'static str> {
     Ok(
         match installed_target(&home, crate::cmd_skill::SKILL_DEF.tool) {
             Some(Target::Codex) => "codex",
+            Some(Target::Opencode) => "opencode",
             Some(Target::All) => "all",
             Some(Target::Claude) | None => "claude",
         },
