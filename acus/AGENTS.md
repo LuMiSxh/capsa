@@ -1,5 +1,7 @@
 # acus agent instructions
 
+> **Retired.** acus receives no new updates or releases. The code stays in place for now; the maintained tools are census and pons.
+
 ## Purpose
 
 acus is a Rust CLI for coding agents: code search, outlines and reads (`find`, `files`, `outline`, `show`, `map`), patches (`patch`), build and test output without the noise (`run`), git summaries (`diff`, `log`, `blame`, `follow`), and `hook`, which runs the PreToolUse guard that rewrites or refuses grep, cat and sed calls and prints the skill at SessionStart and SubagentStart. The agent skill lives in `skill/` and is embedded in the binary with `include_str!`.

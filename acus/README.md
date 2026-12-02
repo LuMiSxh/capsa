@@ -1,3 +1,5 @@
+> **Retired.** acus receives no new updates or releases. The code stays in the repository for now; the maintained tools are [census](../census/README.md) and [pons](../pons/README.md).
+
 <div align="center">
 <img src="../.github/assets/acus.svg" width="112" height="112" alt="Acus logo" />
 

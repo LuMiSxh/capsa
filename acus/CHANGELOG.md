@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- acus is retired: it receives no new updates or releases. The maintained tools are census and pons.
+
 ## [0.29.1]
 
 ### Added
