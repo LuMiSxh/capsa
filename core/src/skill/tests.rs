@@ -2,8 +2,8 @@
 
 use super::Skill;
 use super::{
-    LEGACY_MANIFEST_FILE, MANIFEST_FILE, SkillState, Target, install, installed_target, state,
-    uninstall,
+    LEGACY_MANIFEST_FILE, MANIFEST_FILE, SkillState, Target, install_with, installed_target_with,
+    state_with, uninstall_with,
 };
 
 const SKILL: Skill = Skill {
@@ -37,6 +37,30 @@ const OPENCODE: &str = ".config/opencode/skills";
 
 fn none(_: &str) -> Option<std::ffi::OsString> {
     None
+}
+
+fn install(
+    home: &std::path::Path,
+    skill: &Skill,
+    target: Target,
+) -> Result<Vec<std::path::PathBuf>, super::SkillError> {
+    install_with(home, skill, target, &none)
+}
+
+fn uninstall(
+    home: &std::path::Path,
+    skill: &Skill,
+    dry_run: bool,
+) -> Result<Vec<std::path::PathBuf>, super::SkillError> {
+    uninstall_with(home, skill, dry_run, &none)
+}
+
+fn state(home: &std::path::Path, skill: &Skill, target: Target) -> SkillState {
+    state_with(home, skill, target, &none)
+}
+
+fn installed_target(home: &std::path::Path, tool: &str) -> Option<Target> {
+    installed_target_with(home, tool, &none)
 }
 
 #[test]
@@ -88,7 +112,7 @@ fn install_writes_only_the_chosen_targets_dirs() {
         let written = install(t.path(), &SKILL, target).unwrap();
         assert_eq!(
             written.len(),
-            target.dirs(t.path(), "demo").len(),
+            target.dirs_with(t.path(), "demo", &none).len(),
             "{target:?}"
         );
         let has = |dir: &str| skill_file(t.path(), dir).is_file();

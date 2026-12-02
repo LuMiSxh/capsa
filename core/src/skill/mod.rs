@@ -129,8 +129,17 @@ pub enum SkillState {
 /// Fails when a directory cannot be created or a file cannot be written. Directories written
 /// before the failure are left in place.
 pub fn install(home: &Path, skill: &Skill, target: Target) -> Result<Vec<PathBuf>, SkillError> {
+    install_with(home, skill, target, &|key| std::env::var_os(key))
+}
+
+fn install_with(
+    home: &Path,
+    skill: &Skill,
+    target: Target,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<Vec<PathBuf>, SkillError> {
     let mut written = Vec::new();
-    for dir in target.dirs(home, skill.tool) {
+    for dir in target.dirs_with(home, skill.tool, env) {
         std::fs::create_dir_all(&dir).map_err(|source| SkillError::Create {
             path: dir.clone(),
             source,
@@ -271,8 +280,17 @@ fn remove_stale(dir: &Path, stale: &[String]) -> Result<(), SkillError> {
 ///
 /// Fails when a file exists but cannot be removed.
 pub fn uninstall(home: &Path, skill: &Skill, dry_run: bool) -> Result<Vec<PathBuf>, SkillError> {
+    uninstall_with(home, skill, dry_run, &|key| std::env::var_os(key))
+}
+
+fn uninstall_with(
+    home: &Path,
+    skill: &Skill,
+    dry_run: bool,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<Vec<PathBuf>, SkillError> {
     let mut files = Vec::new();
-    for dir in Target::All.dirs(home, skill.tool) {
+    for dir in Target::All.dirs_with(home, skill.tool, env) {
         let owned = owned_files(&dir, skill);
         for file in &owned {
             let path = dir.join(file);
@@ -329,8 +347,17 @@ fn remove_empty_dirs(dir: &Path, files: &[String]) {
 
 /// Compares the files of `target` with the ones `skill` ships.
 pub fn state(home: &Path, skill: &Skill, target: Target) -> SkillState {
+    state_with(home, skill, target, &|key| std::env::var_os(key))
+}
+
+fn state_with(
+    home: &Path,
+    skill: &Skill,
+    target: Target,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> SkillState {
     let mut present = false;
-    for dir in target.dirs(home, skill.tool) {
+    for dir in target.dirs_with(home, skill.tool, env) {
         match std::fs::read_to_string(dir.join(SKILL_FILE)) {
             Ok(text) if text == skill.text => present = true,
             Ok(_) => return SkillState::Outdated,
@@ -357,7 +384,15 @@ pub fn state(home: &Path, skill: &Skill, target: Target) -> SkillState {
 /// The target that best names where the skill is installed: `All` when Claude Code and Codex both
 /// have it, else the first of Claude Code, Codex and opencode that does.
 pub fn installed_target(home: &Path, tool: &str) -> Option<Target> {
-    let installed = installed_targets(home, tool);
+    installed_target_with(home, tool, &|key| std::env::var_os(key))
+}
+
+fn installed_target_with(
+    home: &Path,
+    tool: &str,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Option<Target> {
+    let installed = installed_targets_with(home, tool, env);
     if installed.contains(&Target::Claude) && installed.contains(&Target::Codex) {
         return Some(Target::All);
     }
@@ -366,9 +401,22 @@ pub fn installed_target(home: &Path, tool: &str) -> Option<Target> {
 
 /// The targets whose skill directory of `tool` exists under `home`, one entry per harness.
 pub fn installed_targets(home: &Path, tool: &str) -> Vec<Target> {
+    installed_targets_with(home, tool, &|key| std::env::var_os(key))
+}
+
+fn installed_targets_with(
+    home: &Path,
+    tool: &str,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Vec<Target> {
     [Target::Claude, Target::Codex, Target::Opencode]
         .into_iter()
-        .filter(|target| target.dirs(home, tool).iter().any(|dir| dir.is_dir()))
+        .filter(|target| {
+            target
+                .dirs_with(home, tool, env)
+                .iter()
+                .any(|dir| dir.is_dir())
+        })
         .collect()
 }
 
