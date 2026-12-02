@@ -1,0 +1,58 @@
+{
+  "skill": "acies",
+  "note": "Run scripts/skill-evals.py; see AGENTS.md, Skills, Evals.",
+  "tasks": [
+    {
+      "prompt": "Find where parse_config is defined and show the function.",
+      "expected": [
+        "acies find 'fn parse_config' --block",
+        "acies show src/<file>#parse_config"
+      ]
+    },
+    {
+      "prompt": "Show lines 40 to 80 of src/parser.rs.",
+      "expected": [
+        "acies show src/parser.rs:40-80"
+      ]
+    },
+    {
+      "prompt": "Who calls Parser::parse, and what does it call?",
+      "expected": [
+        "acies follow src/parser.rs#Parser::parse",
+        "acies follow src/parser.rs#Parser::parse --down"
+      ]
+    },
+    {
+      "prompt": "Outline src/lib.rs and list the Rust files under src with their line counts.",
+      "expected": [
+        "acies outline src/lib.rs",
+        "acies files -t rust --lines src"
+      ]
+    },
+    {
+      "prompt": "Give me a map of this repository.",
+      "expected": [
+        "acies map ."
+      ]
+    },
+    {
+      "prompt": "Find every TODO in src and show the enclosing symbol.",
+      "expected": [
+        "acies find -w TODO src"
+      ]
+    },
+    {
+      "prompt": "Show src/main.rs as it was in HEAD.",
+      "expected": [
+        "acies show HEAD:src/main.rs"
+      ]
+    },
+    {
+      "prompt": "In a Code Mode session, find parse_config and list its callers as JSON.",
+      "expected": [
+        "acies find -e 'parse_config' --json",
+        "acies follow src/<file>#parse_config --json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+[package]
+name = "acies-cli"
+description = "acies: fast code search and navigation for coding agents."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "acies"
+path = "src/main.rs"
+
+[features]
+default = [
+    "lang-rust",
+    "lang-swift",
+    "lang-ts",
+    "lang-python",
+    "lang-markdown",
+    "lang-svelte",
+    "lang-data",
+    "lang-shell",
+    "lang-c",
+    "lang-csharp",
+    "lang-go",
+    "lang-css",
+    "lang-scss",
+    "lang-html",
+    "lang-xml",
+    "cmd-update",
+]
+lang-rust = ["acies-syntax/lang-rust"]
+lang-swift = ["acies-syntax/lang-swift"]
+lang-ts = ["acies-syntax/lang-ts"]
+lang-python = ["acies-syntax/lang-python"]
+lang-markdown = ["acies-syntax/lang-markdown"]
+lang-svelte = ["acies-syntax/lang-svelte"]
+lang-data = ["acies-syntax/lang-data"]
+lang-shell = ["acies-syntax/lang-shell"]
+lang-c = ["acies-syntax/lang-c"]
+lang-csharp = ["acies-syntax/lang-csharp"]
+lang-go = ["acies-syntax/lang-go"]
+lang-css = ["acies-syntax/lang-css"]
+lang-scss = ["acies-syntax/lang-scss"]
+lang-html = ["acies-syntax/lang-html"]
+lang-xml = ["acies-syntax/lang-xml"]
+# `acies self update` and `acies self uninstall`; network only when called.
+cmd-update = ["capsa-core/update"]
+
+[dependencies]
+acies-graph.workspace = true
+acies-search.workspace = true
+acies-syntax.workspace = true
+acies-walk.workspace = true
+anyhow.workspace = true
+capsa-core = { workspace = true, features = ["clap"] }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

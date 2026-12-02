@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: MPL-2.0
+//! `acies find`: regex search, with the enclosing symbol of each hit.
+
+mod input;
+mod pattern;
+mod print;
+
+use crate::globs::{add_type_globs, searched_globs};
+use crate::out::Out;
+use crate::source::{address, locate};
+use crate::usage::{Stats, Timer};
+use acies_search::{FileHits, FindOpts, Hit, attach_outlines};
+use acies_syntax::{Address, Target};
+use acies_walk::WalkOpts;
+use anyhow::{Result, anyhow};
+use capsa_core::exit::Outcome;
+use capsa_core::hint::hinted;
+use print::print;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// Pattern, then paths (like rg). With no path, piped stdin is searched, else `.`; `-` is standard input. With -e, all positionals are paths. A path can be an address as in `acies show`: `path:A-B`, `path:N-`, `path:-N`, `path:LINE` or `path#Symbol`.
+    positional: Vec<String>,
+    /// Pattern (repeatable); may start with `-`.
+    #[arg(short = 'e', long = "regexp", allow_hyphen_values = true)]
+    patterns: Vec<String>,
+    /// Include glob; prefix with ! to exclude (repeatable).
+    #[arg(short = 'g', long = "glob")]
+    globs: Vec<String>,
+    #[arg(short = 'i', long)]
+    ignore_case: bool,
+    #[arg(short = 'F', long)]
+    fixed_strings: bool,
+    #[arg(long)]
+    hidden: bool,
+    /// Also search files excluded by .gitignore.
+    #[arg(short = 'u', long)]
+    no_ignore: bool,
+    /// Follow symlinks while walking, as rg -L (grep's -L lists files without a match).
+    #[arg(short = 'L', long)]
+    follow: bool,
+    /// Whole words only.
+    #[arg(short = 'w', long = "word-regexp")]
+    word: bool,
+    /// Whole lines only, as grep -x: the pattern must match the entire line.
+    #[arg(short = 'x', long = "line-regexp")]
+    line_regexp: bool,
+    /// Only list the files with hits.
+    #[arg(short = 'l', long = "files-with-matches")]
+    files_only: bool,
+    /// Per file: the number of matching lines, then a total. Ignores --max-hits.
+    #[arg(short = 'c', long)]
+    count: bool,
+    /// Print only the matched text, one row per match, grouped by file and line.
+    #[arg(short = 'o', long = "only-matching")]
+    only_matching: bool,
+    /// Lines that do not match, grouped by file (capped by --max-hits).
+    #[arg(short = 'v', long = "invert-match")]
+    invert: bool,
+    /// Stop after N matching lines per file; --max-hits still caps the total.
+    #[arg(short = 'm', long = "max-count", value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    max_count: Option<u64>,
+    /// Match across line breaks, as rg -U; a hit then prints all its lines. Not with -c, -v, --block, -A/-B/-C.
+    #[arg(short = 'U', long = "multiline")]
+    multiline: bool,
+    /// File type like rg: rs, rust, py, ts, js, swift, md, … (repeatable).
+    #[arg(short = 't', long = "type")]
+    types: Vec<String>,
+    /// Print enclosing symbol bodies instead of single lines.
+    #[arg(short = 'b', long)]
+    block: bool,
+    /// Lines of context after each hit, as grep -A. Context lines print as `N-<TAB>text`
+    /// (hits stay `N<TAB>text`); non-adjacent groups are split by `--`.
+    #[arg(short = 'A', value_name = "N", overrides_with = "after")]
+    after: Option<usize>,
+    /// Lines of context before each hit, as grep -B (see -A).
+    #[arg(short = 'B', value_name = "N", overrides_with = "before")]
+    before: Option<usize>,
+    /// Lines of context on both sides, as grep -C; an explicit -A or -B overrides it on that side.
+    #[arg(short = 'C', value_name = "N", overrides_with = "context")]
+    context: Option<usize>,
+    #[arg(long, default_value_t = 50)]
+    max_hits: usize,
+    /// Per printed block.
+    #[arg(long, default_value_t = 40)]
+    max_lines: usize,
+    /// Keep only the last N hits of each file. Applied after -m, which stops the search early;
+    /// -c and -l still count every hit.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    last: Option<u64>,
+    /// Clip each printed line to N characters (default 200), keeping the match in view; a clipped
+    /// line ends with `… (+N chars)`. Alias --max-columns (rg).
+    #[arg(long, visible_alias = "max-columns", value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    cut: Option<u64>,
+    /// Stop after N printed lines, headers and footers included; the rest is counted in a footer.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    head: Option<u64>,
+    /// Skip tree-sitter (faster, no symbols).
+    #[arg(long)]
+    no_syntax: bool,
+}
+
+/// The hits `acies find` prints, with the budget and the notes for an empty search.
+#[derive(Debug, Serialize)]
+pub(crate) struct FindReport {
+    files: Vec<FileHits>,
+    /// Hit counts before `--last`, which `-c` and `-l` report.
+    counts: Vec<usize>,
+    /// The files the hit budget shows, as `(index in files, hits shown)`.
+    shown: Vec<(usize, usize)>,
+    rest: usize,
+    rest_files: usize,
+    context: Option<(usize, usize)>,
+    searched: Option<String>,
+    newline_hint: bool,
+    skipped_note: bool,
+}
+
+impl FindReport {
+    /// Returns the number of hit lines across all files.
+    fn hits(&self) -> usize {
+        self.files.iter().map(|f| f.hits.len()).sum()
+    }
+}
+
+pub fn run(a: &Args, out: &Out) -> Result<Outcome> {
+    let timer = Timer::start("find");
+    let report = compute(a)?;
+    let outcome = print(&report, a, out)?;
+    timer.finish(
+        Stats {
+            files: report.files.len(),
+            hits: report.hits(),
+            truncated: report.rest,
+            ..Stats::default()
+        },
+        outcome,
+    );
+    Ok(outcome)
+}
+
+/// Searches `a` and parses outlines for the files the hit budget shows. Writes nothing.
+pub(crate) fn compute(a: &Args) -> Result<FindReport> {
+    let context = context_of(a);
+    refuse_conflicts(a, context.is_some())?;
+    let patterns = pattern::take_patterns(a)?;
+    let newline_hint =
+        !a.multiline && !a.fixed_strings && patterns.iter().any(|p| p.contains(r"\n"));
+    let paths = path_args(a);
+    let (roots, spans, walk_files, dash) = split_paths(paths)?;
+    // With no path, non-empty piped stdin replaces the walk of `.`; `-` always reads it.
+    let stdin = if dash {
+        Some(input::read_stdin()?)
+    } else if paths.is_empty() {
+        input::piped_stdin()
+    } else {
+        None
+    };
+    // Named in the hint when nothing matches; a piped search names its one input.
+    let searched = if paths.is_empty() && stdin.is_some() {
+        let stdin_path = ["<stdin>".to_owned()];
+        searched_globs(&a.globs, &stdin_path)
+    } else {
+        searched_globs(&a.globs, paths)
+    };
+    let opts = find_opts(a, patterns, roots);
+    let mut files = input::search_all(
+        &opts,
+        walk_files && stdin.is_none(),
+        stdin.as_deref(),
+        &spans,
+    )
+    .map_err(|e| explain_pattern_error(e, a.fixed_strings))?;
+    // `--last` trims the listing; `-c` and `-l` keep reporting the counts before it.
+    let counts: Vec<usize> = files.iter().map(|f| f.hits.len()).collect();
+    if let Some(n) = a.last {
+        for f in &mut files {
+            let cut = f.hits.len().saturating_sub(n as usize);
+            f.hits.drain(..cut);
+        }
+    }
+    let (shown, rest, rest_files) = take_budget(&files, a.max_hits);
+    if !a.no_syntax && !a.count {
+        // Shown files are a prefix in path order, and files past the budget stay unparsed.
+        attach_outlines(&mut files[..shown.len()]);
+    }
+    Ok(FindReport {
+        files,
+        counts,
+        shown,
+        rest,
+        rest_files,
+        context,
+        searched,
+        newline_hint,
+        skipped_note: !(a.hidden && a.no_ignore),
+    })
+}
+
+/// `-A`, `-B` and `-C` as (before, after) when any is given. `-A` or `-B` overrides `-C` on
+/// its side.
+fn context_of(a: &Args) -> Option<(usize, usize)> {
+    (a.before.is_some() || a.after.is_some() || a.context.is_some()).then(|| {
+        (
+            a.before.or(a.context).unwrap_or(0),
+            a.after.or(a.context).unwrap_or(0),
+        )
+    })
+}
+
+/// Refuses flag combinations that cannot print what they ask for.
+fn refuse_conflicts(a: &Args, context: bool) -> Result<()> {
+    if a.block && context {
+        return Err(hinted(
+            "-A/-B/-C conflicts with --block",
+            "--block prints whole symbols; -A/-B/-C print the lines around each hit",
+        ));
+    }
+    if !a.multiline {
+        return Ok(());
+    }
+    let refused = [
+        (
+            a.count,
+            "-c",
+            "-c counts lines, and a -U hit can span several; use -l to list files, or drop -U",
+        ),
+        (
+            a.invert,
+            "-v",
+            "-v inverts line by line; drop -v, or drop -U",
+        ),
+        (
+            a.block,
+            "--block",
+            "--block prints whole symbols; drop it, or use `acies show PATH#SYM`",
+        ),
+        (
+            context,
+            "-A/-B/-C",
+            "context lines are per line; drop -A/-B/-C, or drop -U",
+        ),
+    ];
+    if let Some((_, flag, hint)) = refused.iter().find(|r| r.0) {
+        return Err(hinted(format!("{flag} conflicts with -U"), *hint));
+    }
+    Ok(())
+}
+
+/// The path arguments: the positionals, less the pattern when it came from a positional.
+fn path_args(a: &Args) -> &[String] {
+    if a.patterns.is_empty() {
+        a.positional.get(1..).unwrap_or(&[])
+    } else {
+        &a.positional
+    }
+}
+
+/// A `path:A-B` or `path#Sym` address with the line range it names.
+type Spans = Vec<(Address, (usize, usize))>;
+
+/// Splits the path arguments into walked roots and addressed line spans, and warns about
+/// missing paths.
+fn split_paths(paths: &[String]) -> Result<(Vec<PathBuf>, Spans, bool, bool)> {
+    // `-` is standard input, searched after the walked paths.
+    let read_stdin = paths.iter().any(|p| p == "-");
+    // An address (`f.c:120-175`, `f.c#fn`) searches only its lines; a plain path is walked.
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let mut addressed: Vec<Address> = Vec::new();
+    for p in paths.iter().filter(|p| *p != "-") {
+        let addr = address(&capsa_core::paths::expand_home(p).to_string_lossy());
+        if addr.target == Target::Whole {
+            roots.push(addr.path.into());
+        } else {
+            addressed.push(addr);
+        }
+    }
+    // Only `-` or addresses given: nothing to walk, and an empty root list would mean `.`.
+    let walk_files = !roots.is_empty() || (!read_stdin && addressed.is_empty());
+    let mut spans = Vec::new();
+    let mut missing = Vec::new();
+    for addr in addressed {
+        if Path::new(&addr.path).exists() {
+            let lines = address_lines(&addr)?;
+            spans.push((addr, lines));
+        } else {
+            missing.push(addr.path);
+        }
+    }
+    if let Some(first) = missing
+        .first()
+        .filter(|_| roots.is_empty() && spans.is_empty())
+    {
+        return Err(crate::source::not_found(first));
+    }
+    for m in &missing {
+        eprintln!("warning: path not found: {m}");
+    }
+    Ok((roots, spans, walk_files, read_stdin))
+}
+
+/// The search options for `a`, with the patterns and the walked roots.
+fn find_opts(a: &Args, patterns: Vec<String>, roots: Vec<PathBuf>) -> FindOpts {
+    let (exclude, mut include): (Vec<String>, Vec<String>) =
+        a.globs.iter().cloned().partition(|g| g.starts_with('!'));
+    add_type_globs(&a.types, &mut include);
+    FindOpts {
+        patterns,
+        walk: WalkOpts {
+            roots,
+            include,
+            // A trailing `/` ("!node_modules/") names a directory; globs match the bare name.
+            exclude: exclude
+                .into_iter()
+                .map(|g| g[1..].trim_end_matches('/').to_owned())
+                .collect(),
+            hidden: a.hidden,
+            no_ignore: a.no_ignore,
+            follow: a.follow,
+            max_depth: None,
+        },
+        ignore_case: a.ignore_case,
+        fixed: a.fixed_strings,
+        // Outlines are parsed below, for the shown files only.
+        syntax: false,
+        word: a.word,
+        line: a.line_regexp,
+        invert: a.invert,
+        max_per_file: a.max_count.map(|n| n as usize),
+        multiline: a.multiline,
+    }
+}
+
+/// Spends the hit budget in path order: the shown files as `(index, hits shown)`, then the
+/// number of hits and files that were cut off.
+fn take_budget(files: &[FileHits], max_hits: usize) -> (Vec<(usize, usize)>, usize, usize) {
+    let mut budget = max_hits;
+    let mut shown = Vec::new();
+    let (mut rest, mut rest_files) = (0, 0);
+    for (i, f) in files.iter().enumerate() {
+        let n = f.hits.len().min(budget);
+        budget -= n;
+        if n > 0 {
+            shown.push((i, n));
+        }
+        if n < f.hits.len() {
+            rest += f.hits.len() - n;
+            rest_files += 1;
+        }
+    }
+    (shown, rest, rest_files)
+}
+
+/// Turns a regex compile error into a hint; other errors pass through unchanged.
+fn explain_pattern_error(e: anyhow::Error, fixed: bool) -> anyhow::Error {
+    let msg = format!("{e:#}");
+    if fixed || !msg.starts_with("invalid pattern") {
+        e
+    } else if msg.contains("look-around") || msg.contains("backreference") {
+        hinted(
+            msg,
+            "acies uses Rust regex, which has no look-around or backreferences; match the surrounding text directly, or narrow with -w / a second -e",
+        )
+    } else {
+        hinted(
+            msg,
+            "escape regex characters like ( [ { . with \\, or use -F for literal text",
+        )
+    }
+}
+
+/// The 1-based inclusive lines an address names in its file, resolved as `acies show` resolves
+/// them.
+fn address_lines(addr: &Address) -> Result<(usize, usize)> {
+    let src = std::fs::read_to_string(&addr.path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidData => anyhow!("{}: binary file, not shown", addr.path),
+        _ => anyhow!("{}: {e}", addr.path),
+    })?;
+    let lines: Vec<&str> = src.lines().collect();
+    let span = locate(addr, &addr.path, &src, &lines, &mut HashMap::new())?;
+    Ok((span.start, span.end))
+}
+
+pub(super) fn matched(h: &Hit) -> impl Iterator<Item = &str> {
+    h.spans.iter().filter_map(|&(a, b)| h.text.get(a..b))
+}

@@ -1,0 +1,27 @@
+# Changelog
+
+## [0.1.0] - 2026-12-02
+
+### Added
+
+- `acies` is the read-only successor to the useful half of `acus`: `find`, `show`, `outline`,
+  `files`, `map` and `follow`, plus `hook` and `self update|setup|doctor|skill|uninstall`.
+- One JSON schema (`"schema": 1`) for every command. `show --json` keeps
+  `{address, start, end, text}` so Code Mode scripts can read it.
+- One injected session text for Claude Code, Codex and opencode. Claude and Codex get
+  `SessionStart` and `SubagentStart` hooks; opencode gets a plugin that seeds every session once.
+  Codex hooks carry `commandWindows`.
+- `self setup` never touches acus or census. `self doctor` reports leftover acus hooks as a warning.
+- `find`, `show`, `outline`, `files`, `map` and `follow` write a small usage log for census.
+
+### Changed
+
+- `capsa-core` honours `CLAUDE_CONFIG_DIR`, `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME` when it
+  installs a skill, and names its manifest `.capsa-files` (the old `.acus-files` is read and
+  replaced).
+- `capsa-core::hooks` supports Codex's `hooks.json` and a Windows command override.
+
+### Removed
+
+- acies does not carry over acus's guard, patch, run, script, batch, diff, blame or hooks other
+  than session start, and it has no index or cache.

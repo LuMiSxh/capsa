@@ -1,0 +1,21 @@
+[package]
+name = "acies-search"
+description = "Regex search with enclosing-symbol context for acies."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+acies-syntax.workspace = true
+acies-walk.workspace = true
+grep-matcher.workspace = true
+grep-regex.workspace = true
+grep-searcher.workspace = true
+regex.workspace = true
+serde.workspace = true
+thiserror.workspace = true
