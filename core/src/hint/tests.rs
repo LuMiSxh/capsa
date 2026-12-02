@@ -77,8 +77,8 @@ fn unavailable_commands_name_the_rebuild_or_manual_fix() {
         Some("cargo install --path census --features cmd-update, or rerun the installer")
     );
 
-    let err = uninstall_unavailable("vicarius");
-    assert_eq!(err.to_string(), "vicarius was built without `cmd-update`");
+    let err = uninstall_unavailable("demo");
+    assert_eq!(err.to_string(), "demo was built without `cmd-update`");
     assert_eq!(
         find_hint(&err),
         Some("remove the binary by hand, or rebuild with --features cmd-update")

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::Skill;
-use super::{MANIFEST_FILE, SkillState, Target, install, installed_target, state, uninstall};
+use super::{
+    LEGACY_MANIFEST_FILE, MANIFEST_FILE, SkillState, Target, install, installed_target, state,
+    uninstall,
+};
 
 const SKILL: Skill = Skill {
     tool: "demo",
@@ -32,22 +35,50 @@ const CLAUDE: &str = ".claude/skills";
 const CODEX: &str = ".agents/skills";
 const OPENCODE: &str = ".config/opencode/skills";
 
+fn none(_: &str) -> Option<std::ffi::OsString> {
+    None
+}
+
 #[test]
 fn target_dirs_follow_the_agent_layout() {
     let home = std::path::Path::new("/h");
     assert_eq!(
-        Target::Claude.dirs(home, "demo"),
+        Target::Claude.dirs_with(home, "demo", &none),
         [home.join(".claude/skills/demo")]
     );
     assert_eq!(
-        Target::Codex.dirs(home, "demo"),
+        Target::Codex.dirs_with(home, "demo", &none),
         [home.join(".agents/skills/demo")]
     );
     assert_eq!(
-        Target::Opencode.dirs(home, "demo"),
+        Target::Opencode.dirs_with(home, "demo", &none),
         [home.join(".config/opencode/skills/demo")]
     );
-    assert_eq!(Target::All.dirs(home, "demo").len(), 3);
+    assert_eq!(Target::All.dirs_with(home, "demo", &none).len(), 3);
+}
+
+#[test]
+fn target_dirs_follow_the_harness_config_variables() {
+    let home = std::path::Path::new("/h");
+    let env = |key: &str| match key {
+        "CLAUDE_CONFIG_DIR" => Some(std::ffi::OsString::from("/cfg/claude")),
+        "OPENCODE_CONFIG_DIR" => Some(std::ffi::OsString::from("/cfg/opencode")),
+        "XDG_CONFIG_HOME" => Some(std::ffi::OsString::from("/xdg")),
+        _ => None,
+    };
+    assert_eq!(
+        Target::Claude.dirs_with(home, "demo", &env),
+        [std::path::Path::new("/cfg/claude/skills/demo")]
+    );
+    assert_eq!(
+        Target::Opencode.dirs_with(home, "demo", &env),
+        [std::path::Path::new("/cfg/opencode/skills/demo")]
+    );
+    let xdg = |key: &str| (key == "XDG_CONFIG_HOME").then(|| std::ffi::OsString::from("/xdg"));
+    assert_eq!(
+        Target::Opencode.dirs_with(home, "demo", &xdg),
+        [std::path::Path::new("/xdg/opencode/skills/demo")]
+    );
 }
 
 #[test]
@@ -211,12 +242,12 @@ fn installed_target_reports_where_the_skill_lives() {
 fn present_follows_the_agent_homes() {
     let t = tempfile::tempdir().unwrap();
     let h = t.path();
-    assert!(!Target::All.present(h));
+    assert!(!Target::All.present_in(h, &none));
     std::fs::create_dir_all(h.join(".config/opencode")).unwrap();
-    assert!(Target::Opencode.present(h));
-    assert!(Target::All.present(h));
-    assert!(!Target::Claude.present(h));
-    assert!(!Target::Codex.present(h));
+    assert!(Target::Opencode.present_in(h, &none));
+    assert!(Target::All.present_in(h, &none));
+    assert!(!Target::Claude.present_in(h, &none));
+    assert!(!Target::Codex.present_in(h, &none));
 }
 
 #[test]
@@ -246,6 +277,24 @@ fn install_removes_stale_files_and_keeps_a_user_file() {
         std::fs::read_to_string(dir.join("notes.md")).unwrap(),
         "mine"
     );
+}
+
+#[test]
+fn a_legacy_manifest_is_read_and_replaced() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join(CLAUDE).join("demo");
+    std::fs::create_dir_all(dir.join("reference")).unwrap();
+    std::fs::write(dir.join("SKILL.md"), "# demo\n").unwrap();
+    std::fs::write(dir.join("reference/old.md"), "# old\n").unwrap();
+    std::fs::write(
+        dir.join(LEGACY_MANIFEST_FILE),
+        "SKILL.md\nreference/old.md\n",
+    )
+    .unwrap();
+    install(t.path(), &SKILL, Target::Claude).unwrap();
+    assert!(!dir.join("reference/old.md").exists());
+    assert!(!dir.join(LEGACY_MANIFEST_FILE).exists());
+    assert!(dir.join(MANIFEST_FILE).is_file());
 }
 
 #[test]

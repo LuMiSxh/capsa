@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::claude_settings::{self, Settings, SettingsError, Step, remove_hook, set_hook};
+use crate::claude_settings::{self, Settings, SettingsError, Step, remove_hook, set_hook_value};
 
 mod spec;
 mod state;
@@ -24,6 +24,8 @@ pub use status_line::{StatusLineSpec, StatusLineState};
 pub enum Agent {
     /// Claude Code, which keeps its hooks in `settings.json`.
     ClaudeCode,
+    /// Codex, which keeps its hooks in `$CODEX_HOME/hooks.json` or `~/.codex/hooks.json`.
+    Codex,
 }
 
 impl Agent {
@@ -31,8 +33,19 @@ impl Agent {
     pub fn path(self) -> PathBuf {
         match self {
             Self::ClaudeCode => claude_settings::path(),
+            Self::Codex => codex_home().join("hooks.json"),
         }
     }
+}
+
+/// Returns Codex's home: `CODEX_HOME`, else `~/.codex`.
+pub fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(
+            || std::env::home_dir().unwrap_or_default().join(".codex"),
+            PathBuf::from,
+        )
 }
 
 /// An agent's hooks document, opened for reading and editing.
@@ -62,7 +75,7 @@ impl HookFile {
     /// Fails as `open` does.
     pub fn open_at(agent: Agent, path: &Path) -> Result<Self, SettingsError> {
         let settings = match agent {
-            Agent::ClaudeCode => claude_settings::read(path)?,
+            Agent::ClaudeCode | Agent::Codex => claude_settings::read(path)?,
         };
         Ok(Self { agent, settings })
     }
@@ -96,11 +109,11 @@ impl HookFile {
         if spec.matcher.is_none() && matches!(self.state(spec), HookState::CustomMatcher { .. }) {
             return Step::Set;
         }
-        set_hook(
+        set_hook_value(
             self.value_mut(),
             spec.event,
             spec.matcher,
-            spec.command,
+            &spec::hook_value(spec),
             spec.owns,
         )
     }
@@ -147,7 +160,7 @@ impl HookFile {
     /// file cannot be written. A failed write leaves the file as it was.
     pub fn write(&self) -> Result<(), SettingsError> {
         match self.agent {
-            Agent::ClaudeCode => claude_settings::write(&self.settings),
+            Agent::ClaudeCode | Agent::Codex => claude_settings::write(&self.settings),
         }
     }
 }

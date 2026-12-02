@@ -26,13 +26,17 @@ process-async = ["process", "dep:tokio"]
 anyhow.workspace = true
 clap = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
-ignore.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = { workspace = true, optional = true }
 tar = { workspace = true, optional = true }
 thiserror.workspace = true
-tokio = { workspace = true, optional = true, features = ["signal", "time", "macros", "rt"] }
+tokio = { workspace = true, optional = true, features = [
+    "signal",
+    "time",
+    "macros",
+    "rt",
+] }
 toml = { workspace = true, optional = true, features = ["display"] }
 ureq = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }

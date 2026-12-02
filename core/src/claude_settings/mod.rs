@@ -13,8 +13,6 @@ use serde_json::{Map, Value, json};
 use crate::hint::Hint;
 
 mod env;
-pub mod permissions;
-pub mod session_dir;
 #[cfg(test)]
 mod tests;
 
@@ -107,11 +105,9 @@ pub fn read(path: &Path) -> Result<Settings, SettingsError> {
     })
 }
 
-/// Makes `event` run `command` under `matcher`, replacing any entry that `owns` claims.
-///
-/// An entry already identical is left alone and gives `Step::Set`. Other hooks in the event,
-/// and entries that hold them, stay in place. `v` should come from `read`, which refuses
-/// `hooks` of the wrong shape; other shapes are replaced.
+/// Makes `event` run `command` under `matcher`, replacing any entry that `owns` claims. Test
+/// helper for the plain handler shape; tools go through [`set_hook_value`].
+#[cfg(test)]
 pub(crate) fn set_hook(
     v: &mut Value,
     event: &str,
@@ -119,8 +115,26 @@ pub(crate) fn set_hook(
     command: &str,
     owns: impl Fn(&str) -> bool,
 ) -> Step {
-    let hook = json!({"type": "command", "command": command});
-    if is_identical(event_entries(v, event), matcher, &hook, &owns) {
+    set_hook_value(
+        v,
+        event,
+        matcher,
+        &json!({"type": "command", "command": command}),
+        owns,
+    )
+}
+
+/// Makes `event` run the hook `hook` under `matcher`, replacing any entry that `owns` claims.
+/// `hook` is the complete handler object, so a platform-specific field such as Codex's
+/// `commandWindows` is compared with the rest.
+pub(crate) fn set_hook_value(
+    v: &mut Value,
+    event: &str,
+    matcher: Option<&str>,
+    hook: &Value,
+    owns: impl Fn(&str) -> bool,
+) -> Step {
+    if is_identical(event_entries(v, event), matcher, hook, &owns) {
         return Step::Set;
     }
     let had = event_entries(v, event)
@@ -136,7 +150,7 @@ pub(crate) fn set_hook(
         // A group that held only our hooks goes; one that was empty already stays.
         !items.is_empty() || before == 0
     });
-    entries.push(group(matcher, &hook));
+    entries.push(group(matcher, hook));
     set_event_entries(v, event, entries);
     if had { Step::Replace } else { Step::Install }
 }

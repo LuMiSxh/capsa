@@ -2,6 +2,7 @@
 //! Describes one hook of a tool and finds, adds and replaces its entries in a settings document.
 
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 use crate::claude_settings::{
     Step, event_entries, group, items, matcher_of, remove_hook, set_event_entries,
@@ -12,18 +13,32 @@ use crate::claude_settings::{
 ///
 /// `owns` claims every entry the tool has registered under the event, current and older.
 /// `legacy` claims the older forms that `HookFile::add` replaces; it keeps the other entries.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct HookSpec {
     /// The agent event the hook runs on, such as `SessionStart`.
     pub event: &'static str,
     /// The matcher the tool registers; `None` runs the hook on every occurrence of the event.
     pub matcher: Option<&'static str>,
     /// The command the hook runs.
-    pub command: &'static str,
+    pub command: Cow<'static, str>,
+    /// The command a Windows session runs instead, for agents that accept one such as Codex.
+    pub command_windows: Option<Cow<'static, str>>,
     /// Claims the commands of the tool under this event, current and older.
     pub owns: fn(&str) -> bool,
     /// Claims the older commands that `HookFile::add` replaces.
     pub legacy: Option<fn(&str) -> bool>,
+}
+
+/// The handler object written into the agent's settings: the command, plus the Windows override
+/// when the tool has one.
+pub(super) fn hook_value(spec: &HookSpec) -> Value {
+    let mut hook = json!({"type": "command", "command": spec.command.as_ref()});
+    if let Some(windows) = spec.command_windows.as_deref()
+        && let Some(object) = hook.as_object_mut()
+    {
+        object.insert("commandWindows".to_owned(), json!(windows));
+    }
+    hook
 }
 
 /// What a settings document holds for a `HookSpec`.
@@ -49,8 +64,9 @@ pub(super) fn state(v: &Value, spec: &HookSpec) -> HookState {
     let outdated = entries
         .iter()
         .flat_map(items)
+        .filter(|item| command_of(item).is_some_and(spec.owns) && !hook_matches(item, spec))
         .filter_map(command_of)
-        .find(|c| *c != spec.command && (spec.owns)(c));
+        .next();
     if let Some(command) = outdated {
         return HookState::Outdated {
             command: command.to_owned(),
@@ -58,7 +74,7 @@ pub(super) fn state(v: &Value, spec: &HookSpec) -> HookState {
     }
     let mut custom = None;
     for entry in entries {
-        if !items(entry).any(|i| command_of(i) == Some(spec.command)) {
+        if !items(entry).any(|i| hook_matches(i, spec)) {
             continue;
         }
         if matcher_of(entry) == spec.matcher {
@@ -87,7 +103,7 @@ pub(super) fn add(v: &mut Value, spec: &HookSpec) -> Step {
     if owned {
         return if replaced { Step::Replace } else { Step::Set };
     }
-    let hook = json!({"type": "command", "command": spec.command});
+    let hook = hook_value(spec);
     let mut entries = event_entries(v, spec.event).to_vec();
     entries.push(group(spec.matcher, &hook));
     set_event_entries(v, spec.event, entries);
@@ -100,4 +116,10 @@ pub(super) fn add(v: &mut Value, spec: &HookSpec) -> Step {
 
 fn command_of(item: &Value) -> Option<&str> {
     item.get("command").and_then(Value::as_str)
+}
+
+/// Whether `item` runs exactly the commands `spec` names, including the Windows override.
+fn hook_matches(item: &Value, spec: &HookSpec) -> bool {
+    command_of(item) == Some(spec.command.as_ref())
+        && item.get("commandWindows").and_then(Value::as_str) == spec.command_windows.as_deref()
 }

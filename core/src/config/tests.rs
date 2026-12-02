@@ -106,12 +106,12 @@ fn set_writes_valid_dotted_keys_and_keeps_non_toml_text_as_a_string() {
     file.set::<Settings>("limits.five_hour", "75").unwrap();
     file.set::<Settings>("limits.enabled", "true").unwrap();
     file.set::<Settings>("tags", "[\"x\", \"y\"]").unwrap();
-    file.set::<Settings>("name", "vicarius").unwrap();
+    file.set::<Settings>("name", "demo").unwrap();
     let loaded: Settings = file.load().unwrap();
     assert_eq!(loaded.limits.five_hour, 75);
     assert!(loaded.limits.enabled);
     assert_eq!(loaded.tags, ["x", "y"]);
-    assert_eq!(loaded.name, "vicarius");
+    assert_eq!(loaded.name, "demo");
 
     let dir = TempDir::new().unwrap();
     let file = file_in(&dir);

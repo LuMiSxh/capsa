@@ -3,6 +3,7 @@
 //! opencode.
 
 use std::borrow::Cow;
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use crate::hint::Hint;
@@ -37,16 +38,34 @@ pub enum Target {
 
 const SKILL_FILE: &str = "SKILL.md";
 /// Lists the files the last install wrote, one relative path per line.
-const MANIFEST_FILE: &str = ".acus-files";
+const MANIFEST_FILE: &str = ".capsa-files";
+/// The manifest name that releases before the rename wrote; read, then replaced.
+const LEGACY_MANIFEST_FILE: &str = ".acus-files";
 
 impl Target {
-    /// The skill directories of `tool` under `home` that this target covers.
+    /// The skill directories of `tool` under `home` that this target covers. The harness's own
+    /// config variable (`CLAUDE_CONFIG_DIR`, `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME`) wins over
+    /// the conventional path.
     pub fn dirs(self, home: &Path, tool: &str) -> Vec<PathBuf> {
-        let claude = home.join(".claude").join("skills").join(tool);
-        let codex = home.join(".agents").join("skills").join(tool);
-        let opencode = crate::opencode::config_dir_in(home)
+        self.dirs_with(home, tool, &|key| std::env::var_os(key))
+    }
+
+    /// `dirs` with an explicit environment, so tests and diagnostic views can name a layout
+    /// without depending on the process environment.
+    fn dirs_with(
+        self,
+        home: &Path,
+        tool: &str,
+        env: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Vec<PathBuf> {
+        let claude = env("CLAUDE_CONFIG_DIR")
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| home.join(".claude"), PathBuf::from)
             .join("skills")
             .join(tool);
+        // Codex reads user skills from `~/.agents/skills`, whatever `CODEX_HOME` names.
+        let codex = home.join(".agents").join("skills").join(tool);
+        let opencode = opencode_config_dir(home, env).join("skills").join(tool);
         match self {
             Self::Claude => vec![claude],
             Self::Codex => vec![codex],
@@ -55,18 +74,39 @@ impl Target {
         }
     }
 
-    /// Reports whether the agent's home exists under `home`: `~/.claude`, `~/.codex` or
-    /// `~/.config/opencode`. `All` reports whether any of them exists.
+    /// Reports whether the agent's home exists under `home`: `~/.claude`, `~/.codex` or the
+    /// opencode config directory. `All` reports whether any of them exists.
     pub fn present(self, home: &Path) -> bool {
+        self.present_in(home, &|key| std::env::var_os(key))
+    }
+
+    fn present_in(self, home: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+        let claude = env("CLAUDE_CONFIG_DIR")
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| home.join(".claude"), PathBuf::from);
+        let codex = home.join(".codex");
+        let opencode = opencode_config_dir(home, env);
         match self {
-            Self::Claude => home.join(".claude").is_dir(),
-            Self::Codex => home.join(".codex").is_dir(),
-            Self::Opencode => crate::opencode::config_dir_in(home).is_dir(),
+            Self::Claude => claude.is_dir(),
+            Self::Codex => codex.is_dir(),
+            Self::Opencode => opencode.is_dir(),
             Self::All => [Self::Claude, Self::Codex, Self::Opencode]
                 .into_iter()
-                .any(|target| target.present(home)),
+                .any(|target| target.present_in(home, env)),
         }
     }
+}
+
+/// Returns opencode's global config directory: `OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME`,
+/// else `~/.config`, then `opencode`.
+fn opencode_config_dir(home: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
+    if let Some(dir) = env("OPENCODE_CONFIG_DIR").filter(|value| !value.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    env("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| home.join(".config"), PathBuf::from)
+        .join("opencode")
 }
 
 /// Whether the skill files of a target match the text the binary ships.
@@ -142,7 +182,13 @@ fn write_manifest(dir: &Path, skill: &Skill) -> Result<(), SkillError> {
         .map(|file| format!("{file}\n"))
         .collect();
     let path = dir.join(MANIFEST_FILE);
-    std::fs::write(&path, text).map_err(|source| SkillError::Write { path, source })
+    std::fs::write(&path, text).map_err(|source| SkillError::Write { path, source })?;
+    // The old manifest would otherwise be read again by `stale_files` after this install.
+    let legacy = dir.join(LEGACY_MANIFEST_FILE);
+    if legacy.is_file() {
+        remove(&legacy)?;
+    }
+    Ok(())
 }
 
 /// The files an earlier install left in `dir` that `skill` no longer ships. The manifest lists
@@ -159,7 +205,9 @@ fn stale_files(dir: &Path, skill: &Skill) -> Vec<String> {
 /// The files the manifest in `dir` lists, or `None` when there is none. An entry that is absolute
 /// or climbs out of `dir` is skipped, so a damaged manifest cannot delete files outside it.
 fn read_manifest(dir: &Path) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(dir.join(MANIFEST_FILE)).ok()?;
+    let text = std::fs::read_to_string(dir.join(MANIFEST_FILE))
+        .or_else(|_| std::fs::read_to_string(dir.join(LEGACY_MANIFEST_FILE)))
+        .ok()?;
     Some(
         text.lines()
             .map(str::trim)
@@ -241,6 +289,10 @@ pub fn uninstall(home: &Path, skill: &Skill, dry_run: bool) -> Result<Vec<PathBu
         let manifest = dir.join(MANIFEST_FILE);
         if manifest.is_file() {
             remove(&manifest)?;
+        }
+        let legacy = dir.join(LEGACY_MANIFEST_FILE);
+        if legacy.is_file() {
+            remove(&legacy)?;
         }
         remove_empty_dirs(&dir, &owned);
     }

@@ -11,7 +11,7 @@ impl HookState {
     ///
     /// An installed hook, or one under a matcher the user chose, is ok and names its matcher. An
     /// outdated or missing hook warns with `run <setup>` as the fix, where `setup` is the tool's
-    /// setup command, such as `acus self setup`.
+    /// setup command, such as `acies self setup`.
     pub fn check(&self, spec: &HookSpec, setup: &str) -> Check {
         let name = Cow::Owned(format!("{} hook", spec.event));
         let fix = Some(format!("run {setup}"));

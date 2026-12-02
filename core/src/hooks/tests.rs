@@ -20,7 +20,8 @@ fn legacy(command: &str) -> bool {
 const SPEC: HookSpec = HookSpec {
     event: "PreToolUse",
     matcher: Some("Bash"),
-    command: COMMAND,
+    command: std::borrow::Cow::Borrowed(COMMAND),
+    command_windows: None,
     owns: owned,
     legacy: Some(legacy),
 };
@@ -28,7 +29,10 @@ const SPEC: HookSpec = HookSpec {
 const UNSCOPED: HookSpec = HookSpec {
     event: "SubagentStart",
     matcher: None,
-    ..SPEC
+    command: std::borrow::Cow::Borrowed(COMMAND),
+    command_windows: None,
+    owns: owned,
+    legacy: Some(legacy),
 };
 
 fn entry(matcher: Option<&str>, command: &str) -> Value {
