@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Installs, checks and removes a tool's agent skill (`SKILL.md`) for Claude Code and Codex.
+//! Installs, checks and removes a tool's agent skill (`SKILL.md`) for Claude Code, Codex and
+//! opencode.
 
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
@@ -28,7 +29,9 @@ pub enum Target {
     Claude,
     /// `~/.agents/skills/<tool>`, which Codex reads.
     Codex,
-    /// Both directories.
+    /// `~/.config/opencode/skills/<tool>`, which opencode reads.
+    Opencode,
+    /// Every directory above.
     All,
 }
 
@@ -41,10 +44,27 @@ impl Target {
     pub fn dirs(self, home: &Path, tool: &str) -> Vec<PathBuf> {
         let claude = home.join(".claude").join("skills").join(tool);
         let codex = home.join(".agents").join("skills").join(tool);
+        let opencode = crate::opencode::config_dir_in(home)
+            .join("skills")
+            .join(tool);
         match self {
             Self::Claude => vec![claude],
             Self::Codex => vec![codex],
-            Self::All => vec![claude, codex],
+            Self::Opencode => vec![opencode],
+            Self::All => vec![claude, codex, opencode],
+        }
+    }
+
+    /// Reports whether the agent's home exists under `home`: `~/.claude`, `~/.codex` or
+    /// `~/.config/opencode`. `All` reports whether any of them exists.
+    pub fn present(self, home: &Path) -> bool {
+        match self {
+            Self::Claude => home.join(".claude").is_dir(),
+            Self::Codex => home.join(".codex").is_dir(),
+            Self::Opencode => crate::opencode::config_dir_in(home).is_dir(),
+            Self::All => [Self::Claude, Self::Codex, Self::Opencode]
+                .into_iter()
+                .any(|target| target.present(home)),
         }
     }
 }
@@ -282,15 +302,22 @@ pub fn state(home: &Path, skill: &Skill, target: Target) -> SkillState {
     }
 }
 
-/// The target whose skill directories of `tool` exist under `home`, or `None` when neither does.
+/// The target that best names where the skill is installed: `All` when Claude Code and Codex both
+/// have it, else the first of Claude Code, Codex and opencode that does.
 pub fn installed_target(home: &Path, tool: &str) -> Option<Target> {
-    let [claude, codex] = Target::All.dirs(home, tool).try_into().ok()?;
-    match (claude.is_dir(), codex.is_dir()) {
-        (true, true) => Some(Target::All),
-        (true, false) => Some(Target::Claude),
-        (false, true) => Some(Target::Codex),
-        (false, false) => None,
+    let installed = installed_targets(home, tool);
+    if installed.contains(&Target::Claude) && installed.contains(&Target::Codex) {
+        return Some(Target::All);
     }
+    installed.first().copied()
+}
+
+/// The targets whose skill directory of `tool` exists under `home`, one entry per harness.
+pub fn installed_targets(home: &Path, tool: &str) -> Vec<Target> {
+    [Target::Claude, Target::Codex, Target::Opencode]
+        .into_iter()
+        .filter(|target| target.dirs(home, tool).iter().any(|dir| dir.is_dir()))
+        .collect()
 }
 
 /// Why a skill could not be installed or removed.

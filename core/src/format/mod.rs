@@ -69,14 +69,16 @@ pub fn resolve_in(human: bool, json: bool, agent: bool, env: &dyn Env) -> Format
 }
 
 /// Reports whether an agent runs this process: `CLAUDECODE` is set, or a variable
-/// starts with `CODEX_`.
+/// starts with `CODEX_` or `OPENCODE_`.
 pub fn agent_env() -> bool {
     agent_env_in(&Process)
 }
 
 /// Reports like [`agent_env`], with an injected environment.
 pub fn agent_env_in(env: &dyn Env) -> bool {
-    env.var_os("CLAUDECODE").is_some() || env.any_with_prefix("CODEX_")
+    env.var_os("CLAUDECODE").is_some()
+        || env.any_with_prefix("CODEX_")
+        || env.any_with_prefix(crate::opencode::ENV_PREFIX)
 }
 
 /// Names an output stream a tool writes to; colour is decided per stream.

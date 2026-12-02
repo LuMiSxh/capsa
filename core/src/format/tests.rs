@@ -36,6 +36,7 @@ fn explicit_flags_and_environment_pick_the_format() {
     const NO_HUMAN: &[(&str, &str)] = &[("CAPSA_HUMAN", "0")];
     const CLAUDE: &[(&str, &str)] = &[("CAPSA_HUMAN", "1"), ("CLAUDECODE", "1")];
     const CODEX: &[(&str, &str)] = &[("CAPSA_HUMAN", "1"), ("CODEX_HOME", "/x")];
+    const OPENCODE: &[(&str, &str)] = &[("CAPSA_HUMAN", "1"), ("OPENCODE_TERMINAL", "1")];
     type Case = (
         (bool, bool, bool),
         &'static [(&'static str, &'static str)],
@@ -53,6 +54,7 @@ fn explicit_flags_and_environment_pick_the_format() {
         ((false, false, false), NO_HUMAN, Format::Agent),
         ((false, false, false), CLAUDE, Format::Agent),
         ((false, false, false), CODEX, Format::Agent),
+        ((false, false, false), OPENCODE, Format::Agent),
     ];
     for (flags, vars, expected) in cases {
         assert_eq!(pick(*flags, vars), *expected, "{flags:?} {vars:?}");
@@ -60,11 +62,13 @@ fn explicit_flags_and_environment_pick_the_format() {
 }
 
 #[test]
-fn agent_env_detects_claude_code_and_codex_prefix() {
+fn agent_env_detects_claude_code_codex_and_opencode_prefixes() {
     assert!(agent_env_in(&Fake::with(&[("CLAUDECODE", "1")])));
     assert!(agent_env_in(&Fake::with(&[("CODEX_SANDBOX", "seatbelt")])));
+    assert!(agent_env_in(&Fake::with(&[("OPENCODE_TERMINAL", "1")])));
     assert!(!agent_env_in(&Fake::with(&[
         ("CODEXX", "1"),
+        ("OPENCODEX", "1"),
         ("HOME", "/x")
     ])));
 }

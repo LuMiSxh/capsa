@@ -30,6 +30,7 @@ fn skill_file(home: &std::path::Path, dir: &str) -> std::path::PathBuf {
 
 const CLAUDE: &str = ".claude/skills";
 const CODEX: &str = ".agents/skills";
+const OPENCODE: &str = ".config/opencode/skills";
 
 #[test]
 fn target_dirs_follow_the_agent_layout() {
@@ -42,12 +43,16 @@ fn target_dirs_follow_the_agent_layout() {
         Target::Codex.dirs(home, "demo"),
         [home.join(".agents/skills/demo")]
     );
-    assert_eq!(Target::All.dirs(home, "demo").len(), 2);
+    assert_eq!(
+        Target::Opencode.dirs(home, "demo"),
+        [home.join(".config/opencode/skills/demo")]
+    );
+    assert_eq!(Target::All.dirs(home, "demo").len(), 3);
 }
 
 #[test]
 fn install_writes_only_the_chosen_targets_dirs() {
-    for target in [Target::Claude, Target::Codex, Target::All] {
+    for target in [Target::Claude, Target::Codex, Target::Opencode, Target::All] {
         let t = tempfile::tempdir().unwrap();
         let written = install(t.path(), &SKILL, target).unwrap();
         assert_eq!(
@@ -56,8 +61,21 @@ fn install_writes_only_the_chosen_targets_dirs() {
             "{target:?}"
         );
         let has = |dir: &str| skill_file(t.path(), dir).is_file();
-        assert_eq!(has(CLAUDE), target != Target::Codex, "{target:?}");
-        assert_eq!(has(CODEX), target != Target::Claude, "{target:?}");
+        assert_eq!(
+            has(CLAUDE),
+            matches!(target, Target::Claude | Target::All),
+            "{target:?}"
+        );
+        assert_eq!(
+            has(CODEX),
+            matches!(target, Target::Codex | Target::All),
+            "{target:?}"
+        );
+        assert_eq!(
+            has(OPENCODE),
+            matches!(target, Target::Opencode | Target::All),
+            "{target:?}"
+        );
         assert_eq!(std::fs::read_to_string(&written[0]).unwrap(), SKILL.text);
         assert!(!t.path().join(".claude/settings.json").exists());
     }
@@ -71,11 +89,11 @@ fn uninstall_removes_only_the_skill_files() {
     std::fs::write(&other, "mine").unwrap();
 
     let planned = uninstall(t.path(), &SKILL, true).unwrap();
-    assert_eq!(planned.len(), 2);
+    assert_eq!(planned.len(), 3);
     assert!(skill_file(t.path(), CLAUDE).is_file());
 
     let removed = uninstall(t.path(), &SKILL, false).unwrap();
-    assert_eq!(removed.len(), 2);
+    assert_eq!(removed.len(), 3);
     assert!(!t.path().join(CLAUDE).join("demo").exists());
     assert!(other.is_file(), "a file the user wrote stays");
     assert!(!skill_file(t.path(), CODEX).exists());
@@ -180,11 +198,25 @@ fn installed_target_reports_where_the_skill_lives() {
     let t = tempfile::tempdir().unwrap();
     let h = t.path();
     assert_eq!(installed_target(h, "demo"), None);
+    std::fs::create_dir_all(h.join(OPENCODE).join("demo")).unwrap();
+    assert_eq!(installed_target(h, "demo"), Some(Target::Opencode));
     std::fs::create_dir_all(h.join(CODEX).join("demo")).unwrap();
     assert_eq!(installed_target(h, "demo"), Some(Target::Codex));
     std::fs::create_dir_all(h.join(CLAUDE).join("demo")).unwrap();
     assert_eq!(installed_target(h, "demo"), Some(Target::All));
     assert_eq!(installed_target(h, "other"), None);
+}
+
+#[test]
+fn present_follows_the_agent_homes() {
+    let t = tempfile::tempdir().unwrap();
+    let h = t.path();
+    assert!(!Target::All.present(h));
+    std::fs::create_dir_all(h.join(".config/opencode")).unwrap();
+    assert!(Target::Opencode.present(h));
+    assert!(Target::All.present(h));
+    assert!(!Target::Claude.present(h));
+    assert!(!Target::Codex.present(h));
 }
 
 #[test]
