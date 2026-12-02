@@ -1,5 +1,7 @@
 # vicarius agent instructions
 
+> **Retired.** vicarius receives no new updates or releases. The code stays in place for now; the maintained tools are census and pons.
+
 ## Purpose
 
 vicarius routes Claude Code subagents to DeepSeek while the DeepSeek balance lasts. This crate

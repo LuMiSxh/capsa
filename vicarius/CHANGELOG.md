@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- vicarius is retired: it receives no new updates or releases. The maintained tools are census and pons.
+
 ## [0.4.0]
 
 ### Added
