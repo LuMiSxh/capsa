@@ -9,16 +9,17 @@ use capsa_core::update::{UninstallArgs, UpdateArgs};
 use clap::{Parser, Subcommand};
 
 use crate::engine::{InterruptMode, McpServer};
+use crate::harness::Harness;
 use crate::log::LogLevel;
 use crate::permission::AutoApprove;
 
-/// Transparent ACP proxy between Zed and the Claude ACP adapter.
+/// Transparent ACP proxy between Zed and an ACP agent (Claude's adapter or OpenCode).
 #[derive(Debug, Parser)]
 #[command(
     version,
     override_usage = "pons [OPTIONS] [-- <AGENT> [ARGS]...]\n       pons self <doctor|setup|update|uninstall>",
     args_conflicts_with_subcommands = true,
-    after_help = "AGENT\n  Without `-- <AGENT> [ARGS]...` pons starts the first of these it finds, on\n  PATH and then in ~/.local/bin, ~/.cargo/bin, ~/Library/pnpm(/bin),\n  ~/.local/share/pnpm(/bin), ~/.bun/bin, /opt/homebrew/bin, /usr/local/bin,\n  ~/.volta/bin, nvm and fnm node dirs (Windows: %APPDATA%\\npm,\n  %LOCALAPPDATA%\\pnpm, %USERPROFILE%\\.bun\\bin):\n    1. claude-agent-acp\n    2. npx -y @agentclientprotocol/claude-agent-acp\n    3. pnpm dlx @agentclientprotocol/claude-agent-acp (or pnpx)\n    4. bunx @agentclientprotocol/claude-agent-acp\n  An explicit command always wins. `pons self doctor` shows what would be used."
+    after_help = "AGENT\n  Without `-- <AGENT> [ARGS]...` pons starts the first of these it finds, on\n  PATH and then in ~/.local/bin, ~/.cargo/bin, ~/Library/pnpm(/bin),\n  ~/.local/share/pnpm(/bin), ~/.bun/bin, /opt/homebrew/bin, /usr/local/bin,\n  ~/.volta/bin, nvm and fnm node dirs (Windows: %APPDATA%\\npm,\n  %LOCALAPPDATA%\\pnpm, %USERPROFILE%\\.bun\\bin):\n    1. claude-agent-acp\n    2. npx -y @agentclientprotocol/claude-agent-acp\n    3. pnpm dlx @agentclientprotocol/claude-agent-acp (or pnpx)\n    4. bunx @agentclientprotocol/claude-agent-acp\n  With --harness opencode and no command, pons starts `opencode acp` instead.\n  An explicit command always wins; its program name picks the harness (opencode\n  starts OpenCode, anything else the Claude adapter). `pons self doctor` shows\n  what would be used."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -27,6 +28,11 @@ pub struct Cli {
     /// Output format of the commands that render a result: agent, human or json.
     #[command(flatten)]
     pub output: FormatArgs,
+
+    /// Which agent pons starts and reads subagents from: claude or opencode.
+    /// Default: inferred from the agent command (the Claude adapter when unknown).
+    #[arg(long, value_enum, value_name = "NAME")]
+    pub harness: Option<Harness>,
 
     /// Append every message with direction and timestamp to FILE.
     #[arg(long, value_name = "FILE", env = "PONS_LOG")]
@@ -152,10 +158,10 @@ pub struct Cli {
     #[arg(long)]
     pub force_features: bool,
 
-    /// Do not ask the adapter to forward subagent text (it adds
-    /// `_meta["subagent-transcript"]` to the client capabilities in
-    /// `initialize`). Without that text the cards and finished entries only
-    /// show the tool call count.
+    /// Do not ask for subagent text: the Claude adapter is not asked for
+    /// `_meta["subagent-transcript"]`, and OpenCode's child text is dropped.
+    /// Without that text the cards and finished entries only show the tool
+    /// call count. OpenCode child cards still need the child tool calls.
     #[arg(long)]
     pub no_subagent_text: bool,
 
@@ -204,18 +210,19 @@ pub struct Cli {
     #[arg(long, value_name = "NAME=COMMAND[,ARG...]", value_parser = parse_mcp_server)]
     pub mcp_server: Vec<McpServer>,
 
-    /// Start the session on this model and add it to the model picker: sets
-    /// ANTHROPIC_MODEL and ANTHROPIC_CUSTOM_MODEL_OPTION on the agent.
+    /// Claude adapter: start the session on this model and add it to the
+    /// picker (sets ANTHROPIC_MODEL and ANTHROPIC_CUSTOM_MODEL_OPTION).
     #[arg(long, value_name = "ID", conflicts_with = "model_option")]
     pub model: Option<String>,
 
-    /// Add this model to the picker without starting on it: sets only
-    /// ANTHROPIC_CUSTOM_MODEL_OPTION, so the session starts on Claude.
+    /// Claude adapter: add this model to the picker without starting on it
+    /// (sets only ANTHROPIC_CUSTOM_MODEL_OPTION, so the session starts on
+    /// Claude).
     #[arg(long, value_name = "ID")]
     pub model_option: Option<String>,
 
-    /// Label the picker row added by --model or --model-option: sets
-    /// ANTHROPIC_CUSTOM_MODEL_OPTION_NAME.
+    /// Claude adapter: label the picker row added by --model or
+    /// --model-option (sets ANTHROPIC_CUSTOM_MODEL_OPTION_NAME).
     #[arg(long, value_name = "LABEL")]
     pub model_name: Option<String>,
 

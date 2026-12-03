@@ -19,7 +19,7 @@
 | Tool       | What it does                                                           | Docs                       |
 | ---------- | ---------------------------------------------------------------------- | -------------------------- |
 | **acies**  | Read-only code search, outline, map and call tracing for agents.       | [README](acies/README.md)  |
-| **pons**   | Transparent stdio proxy between Zed and the Claude ACP adapter.        | [README](pons/README.md)   |
+| **pons**   | Transparent stdio proxy between Zed and an ACP agent (Claude or OpenCode). | [README](pons/README.md)   |
 | **census** | Usage, limits, budget and context awareness for Claude Code and Codex. | [README](census/README.md) |
 
 ## Install

@@ -53,7 +53,7 @@ impl Folds {
         }
         let calls = entry.calls();
         let footer = match reason {
-            "stop" => format!("stopped - {calls}"),
+            "stop" | "child stopped" => format!("stopped - {calls}"),
             "idle" => format!("done (no activity for {}s) - {calls}", idle.as_secs_f32()),
             "quiet-cap" => format!("done (no activity for {}s) - {calls}", cap.as_secs_f32()),
             _ => format!("done - {calls}"),
@@ -70,6 +70,56 @@ impl Folds {
             entry: announce,
             notice: entry.finish_notice(failed, now),
         })
+    }
+
+    /// Creates a card for a subagent the agent did not launch with a tool call
+    /// of its own (an OpenCode child session). Returns the initial
+    /// `session/update`, or `None` when the card already exists.
+    pub fn open_background_card(
+        &mut self,
+        session: &str,
+        parent: &str,
+        title: Option<&str>,
+        now: Instant,
+    ) -> Option<Value> {
+        if self.entries.contains_key(parent) {
+            return None;
+        }
+        let mut entry = FoldEntry::new(session, parent);
+        entry.background = true;
+        entry.launched = Some(now);
+        entry.last_kind = Kind::Launched;
+        if let Some(title) = title.filter(|title| !title.is_empty()) {
+            entry.title = Some(clip_head(&one_line(title), MAX_TITLE_CHARS));
+        }
+        let title = entry.card_title(now);
+        entry.last_title.clone_from(&title);
+        let update = json!({
+            "sessionUpdate": "tool_call",
+            "toolCallId": parent,
+            "title": title.unwrap_or_else(|| entry.name().to_owned()),
+            "kind": "think",
+            "status": "in_progress",
+            "content": entry.content(),
+        });
+        self.entries.insert(parent.to_owned(), entry);
+        Some(json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {"sessionId": session, "update": update},
+        }))
+    }
+
+    /// Finishes one card with a status the agent confirmed (OpenCode reports
+    /// when its child sessions end).
+    pub fn finish_child(
+        &mut self,
+        parent: &str,
+        failed: bool,
+        reason: &'static str,
+        now: Instant,
+    ) -> Option<Finished> {
+        self.finish_background(parent, failed, None, reason, true, now)
     }
 
     /// Moves the cards launched by prompt `from` to prompt `to`: the adapter

@@ -174,6 +174,48 @@ fn windows_resolves_pathext_shims_and_ignores_extensionless_scripts() {
 }
 
 #[test]
+fn claude_launchers_win_over_opencode_when_both_are_installed() {
+    let env = unix(Platform::Linux, &["/bin"]);
+    let fs = FakeFs::with(&["/bin/opencode", "/bin/npx"]);
+    let s = plan(&env, &fs, &[]).unwrap();
+    assert_eq!(Path::new(&s.program), Path::new("/bin/npx"));
+    assert_eq!(s.harness, Harness::Claude);
+}
+
+#[test]
+fn opencode_harness_starts_opencode_acp_or_uses_the_explicit_command() {
+    let env = unix(Platform::Linux, &["/bin"]);
+    let fs = FakeFs::with(&["/bin/opencode"]);
+    let s = plan_with(&env, &fs, &[], Some(Harness::OpenCode)).unwrap();
+    assert_eq!(Path::new(&s.program), Path::new("/bin/opencode"));
+    assert_eq!(s.args, vec!["acp"]);
+    assert_eq!(s.harness, Harness::OpenCode);
+    assert!(s.how.contains("opencode acp"));
+
+    // Without the flag, Claude is preferred; when only OpenCode is installed it
+    // is the fallback. --harness claude still forbids it.
+    let fallback = plan(&env, &fs, &[]).unwrap();
+    assert_eq!(fallback.harness, Harness::OpenCode);
+    assert!(plan_with(&env, &fs, &[], Some(Harness::Claude)).is_err());
+
+    // An explicit command says what it is; --harness can override a wrapper.
+    let s = plan(&env, &fs, &["opencode".to_owned(), "acp".to_owned()]).unwrap();
+    assert_eq!(s.harness, Harness::OpenCode);
+    let fs = FakeFs::with(&["/bin/opencode", "/bin/wrapper"]);
+    let s = plan_with(&env, &fs, &["wrapper".to_owned()], Some(Harness::OpenCode)).unwrap();
+    assert_eq!(Path::new(&s.program), Path::new("/bin/wrapper"));
+    assert_eq!(s.harness, Harness::OpenCode);
+
+    // Missing OpenCode is an error with the harness named in the hint.
+    let err = plan_hinted_with_harness(&env, &FakeFs::default(), &[], Some(Harness::OpenCode))
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("opencode was not found"),
+        "{err:#}"
+    );
+}
+
+#[test]
 fn an_explicit_command_always_wins() {
     let env = unix(Platform::Macos, &["/bin"]);
     let fs = FakeFs::with(&["/bin/claude-agent-acp", "/bin/mine"]);

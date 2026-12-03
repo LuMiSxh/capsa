@@ -8,7 +8,19 @@ use super::*;
 /// changed) when the capability is already set or an existing value is not
 /// an object that can hold it.
 pub(super) fn inject_transcript(msg: &mut Value) -> bool {
-    const KEY: &str = "subagent-transcript";
+    inject_meta_flag(msg, "subagent-transcript")
+}
+
+/// Adds OpenCode's `clientCapabilities._meta["opencode/child-session-updates"] = true`
+/// to an `initialize` request, with the same rules as [`inject_transcript`].
+pub(super) fn inject_opencode_children(msg: &mut Value) -> bool {
+    inject_meta_flag(msg, "opencode/child-session-updates")
+}
+
+/// Adds a boolean `_meta` flag to the client capabilities of an `initialize`
+/// request. False when an existing value is not null (the client said yes or
+/// no) or the capabilities cannot hold an object.
+fn inject_meta_flag(msg: &mut Value, key: &str) -> bool {
     let Some(params) = msg.get_mut("params").and_then(Value::as_object_mut) else {
         return false;
     };
@@ -28,10 +40,10 @@ pub(super) fn inject_transcript(msg: &mut Value) -> bool {
     let Some(meta) = meta.as_object_mut() else {
         return false;
     };
-    if meta.get(KEY).is_some_and(|v| !v.is_null()) {
+    if meta.get(key).is_some_and(|v| !v.is_null()) {
         return false;
     }
-    meta.insert(KEY.to_owned(), Value::Bool(true));
+    meta.insert(key.to_owned(), Value::Bool(true));
     true
 }
 

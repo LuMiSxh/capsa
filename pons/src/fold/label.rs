@@ -39,7 +39,7 @@ fn prompt_line(input: &Value) -> Option<String> {
 }
 
 /// Returns `s` as one line of ASCII text, with whitespace runs collapsed.
-fn ascii_line(s: &str) -> String {
+pub(crate) fn ascii_line(s: &str) -> String {
     one_line(&ascii(s))
 }
 

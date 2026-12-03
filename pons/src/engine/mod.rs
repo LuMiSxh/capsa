@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::census::Limits;
 use crate::failsafe::{FailSafe, catch_panic, panic_text};
 use crate::fold::{EntryOut, Finished, Folds, UpdateView, clip_head, one_line};
+use crate::harness::Harness;
 use crate::notification::{TaskNotifications, Verdict, Watch};
 use crate::permission::{AutoApprove, Decision, Known, Policy};
 use crate::roster::Roster;
@@ -22,6 +23,7 @@ mod clock;
 mod hold;
 mod initialize;
 mod mcp;
+mod opencode;
 mod response;
 mod route;
 mod steer;
@@ -29,6 +31,7 @@ mod updates;
 mod view;
 mod wire;
 
+use opencode::ChildCard;
 use view::{ResponseView, permission_tool_call_id};
 use wire::*;
 
@@ -76,6 +79,9 @@ pub struct McpServer {
 
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// Which ACP agent is behind the connection; it decides the subagent
+    /// capability pons asks for at initialize.
+    pub harness: Harness,
     pub cancel_filter: bool,
     pub fold: bool,
     /// How long a `session/cancel` is held to see whether a prompt follows.
@@ -142,6 +148,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            harness: Harness::Claude,
             cancel_filter: true,
             fold: true,
             cancel_defer: Duration::from_millis(400),
@@ -238,6 +245,8 @@ pub struct Engine {
     steers: HashMap<String, SteerPending>,
     /// Steering waiting for a tool call's input to complete, by session.
     held_steers: HashMap<String, HeldSteer>,
+    /// OpenCode child sessions, by child session id, and the card each folds into.
+    opencode_children: HashMap<String, ChildCard>,
     policy: Policy,
     /// Prompts whose turn took a steered message: when the agent answers the
     /// key, pons answers the session's newer prompt with that result.
@@ -295,6 +304,7 @@ impl Engine {
             steer_seq: 0,
             steers: HashMap::new(),
             held_steers: HashMap::new(),
+            opencode_children: HashMap::new(),
             policy,
             handoffs: HashMap::new(),
             folds,

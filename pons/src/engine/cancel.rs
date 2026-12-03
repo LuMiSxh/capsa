@@ -28,7 +28,7 @@ impl Engine {
                 "stop: no prompt followed the held session/cancel for {sid} within {}ms; forwarding it to the agent",
                 defer.as_millis()
             )));
-            out.extend(self.finish_all(&sid, now));
+            out.extend(self.stop_cards(&sid, now));
             out.extend(self.close_ghosts(&sid, None, "stop"));
             out.extend(self.end_turn(&sid, now, false));
             if let Some(s) = self.sessions.get_mut(&sid) {
@@ -162,7 +162,7 @@ impl Engine {
                     "stop escape: forwarding repeated session/cancel for {sid} ({} subagent(s) in flight)",
                     session.in_flight.len()
                 )));
-                out.extend(self.finish_all(sid, now));
+                out.extend(self.stop_cards(sid, now));
                 out.extend(self.close_ghosts(sid, None, "stop escape"));
                 out.extend(self.end_turn(sid, now, false));
             }

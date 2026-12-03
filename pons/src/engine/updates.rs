@@ -101,6 +101,9 @@ impl Engine {
         let Some(sid) = session_id(msg) else {
             return vec![forward];
         };
+        if let Some(info) = self.projected_child(msg) {
+            return self.on_projected_child(sid, &info, msg, forward, now);
+        }
         let update = UpdateView::of_message(msg);
         let session = self.sessions.entry(sid.to_owned()).or_default();
         session.last_activity = Some(now);

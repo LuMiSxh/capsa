@@ -133,6 +133,78 @@ fn client_capabilities_reach_the_agent_byte_for_byte_as_pinned() {
 }
 
 #[test]
+fn opencode_capabilities_add_the_child_session_extension() {
+    let caps = r#"{"fs":{},"_meta":{"x":1}}"#;
+    let want = r#"{"fs":{},"_meta":{"x":1,"opencode/child-session-updates":true}}"#;
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(caps).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(want));
+    assert!(!e.aside);
+    assert!(e.forwards_text);
+
+    // A client that already understands the extension keeps the bytes and is
+    // left to render the child sessions itself.
+    let native = r#"{"_meta":{"opencode/child-session-updates":true}}"#;
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(native).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(native));
+    assert!(e.aside);
+
+    // An explicit false is the client's answer too: pons does not overwrite it.
+    let refused = r#"{"_meta":{"opencode/child-session-updates":false}}"#;
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(refused).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(refused));
+    assert!(!e.aside);
+
+    // --no-subagent-text still asks for the children (their cards need the
+    // tool calls) but drops their text.
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        subagent_text: false,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(caps).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(want));
+    assert!(!e.forwards_text);
+
+    // Zed advertises the ACP subagents RFD, which OpenCode does not speak. pons
+    // keeps folding OpenCode's own child sessions instead of stepping aside.
+    let zed = r#"{"subagents":{},"fs":{}}"#;
+    let want = r#"{"subagents":{},"fs":{},"_meta":{"opencode/child-session-updates":true}}"#;
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(zed).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(want));
+    assert!(!e.aside);
+    assert!(
+        notes(&out)
+            .iter()
+            .any(|note| note.contains("keeping pons' cards"))
+    );
+
+    // --no-fold leaves initialize untouched.
+    let mut e = Engine::new(Config {
+        harness: Harness::OpenCode,
+        fold: false,
+        ..test_config()
+    });
+    let out = e.on_client(&wire(caps).into_bytes(), Instant::now());
+    assert_eq!(sent_bytes(&out), wire(caps));
+}
+
+#[test]
 fn an_unchanged_initialize_is_forwarded_as_the_client_wrote_it() {
     // Whitespace and key order survive only when the bytes are forwarded, not re-serialized.
     let raw = br#"{ "id": 0, "jsonrpc": "2.0", "method": "initialize", "params": { "clientCapabilities": { "fs": { "readTextFile": true }, "subagents": {} }, "protocolVersion": 1 } }"#.to_vec();

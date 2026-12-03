@@ -1,6 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [0.13.0]
+
+### Added
+
+- OpenCode support. `--harness opencode` starts `opencode acp` (or pass `-- opencode acp`; the program name selects the harness), and pons folds OpenCode child sessions like Claude subagents: one card per top-level child, nested children in the same card, a finished entry and notice when the child reports `completed`, `interrupted` or `failed`. pons asks OpenCode for `clientCapabilities._meta["opencode/child-session-updates"]` at `initialize`; without it, it folds the child updates OpenCode projects during the turn. When no Claude launcher is found, a bare `pons` falls back to `opencode acp`; `--harness claude` forbids the fallback.
+- OpenCode keeps child sessions alive after a cancelled parent turn, and its `session/cancel` does not stop them. pons therefore leaves their cards running across a Stop and finishes them from the child's own `completed`, `interrupted` or `failed` status. The steering and cancel filter work with OpenCode's `_meta.steering.supported` and `_session/steering`.
+- `pons self doctor` reports the `opencode` binary it finds and warns instead of failing when the Claude adapter is missing but OpenCode is installed. `--harness` is an explicit command's harness override for wrapper scripts.
+
+### Changed
+
+- Auto-detection still prefers the Claude ACP adapter. When no Claude launcher is found and `opencode` is installed, pons falls back to `opencode acp`; `--harness claude` forbids the fallback and `--harness opencode` prefers OpenCode. An explicit `opencode` command selects it by name.
+- On the OpenCode harness, Zed's `clientCapabilities.subagents` no longer makes pons step aside. OpenCode does not speak the ACP subagents RFD, so pons keeps folding its child sessions; only `clientCapabilities._meta["opencode/child-session-updates"]` makes pons step aside. The Claude harness still steps aside for `subagents`, because that adapter implements the RFD.
+- `--model`, `--model-option` and `--model-name` remain Claude-adapter environment variables; OpenCode selects models through ACP config options.
 
 ## [0.12.0]
 

@@ -255,6 +255,24 @@ fn the_adapter_check_reports_missing_and_ready_launchers() {
     let fetched = detect_report(&["/bin/npx"], &["/bin"]).adapter;
     assert_eq!(fetched.status, "ok");
     assert!(fetched.detail.contains("through npx"), "{}", fetched.detail);
+
+    // OpenCode present, Claude adapter missing: pons falls back to it, and the
+    // adapter line warns rather than failing.
+    let report = detect_report(&["/bin/opencode"], &["/bin"]);
+    assert!(report.would_run.is_ok(), "{:?}", report.would_run);
+    let opencode = report.adapter;
+    assert_eq!(opencode.status, "warn");
+    assert!(
+        opencode.detail.contains("OpenCode is at /bin/opencode"),
+        "{}",
+        opencode.detail
+    );
+    assert!(
+        opencode.detail.contains("--harness opencode"),
+        "{}",
+        opencode.detail
+    );
+    assert!(opencode.hint.is_some());
 }
 
 /// Answers the same global bin directory for every manager.
@@ -286,7 +304,7 @@ fn the_install_hint_names_the_global_bin_dir_only_when_it_is_off_the_path() {
 
 #[test]
 fn explicit_commands_skip_the_check_and_text_and_json_show_it() {
-    let explicit = adapter_check(true, None, None, String::new);
+    let explicit = adapter_check(true, None, None, None, String::new);
     assert_eq!(explicit.status, "ok");
     assert_eq!(explicit.hint, None);
     let view = View::new(detect_report(&[], &["/bin"]));

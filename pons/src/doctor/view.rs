@@ -76,10 +76,10 @@ fn launcher_checks(r: &Report) -> Vec<Check> {
         Err(e) => (Status::Fail, format!("nothing would run: {e}")),
     };
     let adapter = &r.adapter;
-    let adapter_status = if adapter.status == "ok" {
-        Status::Ok
-    } else {
-        Status::Fail
+    let adapter_status = match adapter.status {
+        "ok" => Status::Ok,
+        "warn" => Status::Warn,
+        _ => Status::Fail,
     };
     let mut checks = vec![
         check("would run", status, detail, None),
@@ -251,6 +251,10 @@ fn details(r: &Report, doc: &mut Doc) {
     doc.line(format!(
         "searched {} directories (PATH, then user bin directories)",
         r.searched_dirs
+    ));
+    doc.line(format!(
+        "opencode: {}",
+        r.opencode.as_deref().unwrap_or("not found")
     ));
     settings_details(r, doc);
     doc.line(model_line(&r.model));

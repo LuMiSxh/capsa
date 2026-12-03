@@ -23,6 +23,7 @@ mod retire;
 mod tests;
 mod view;
 
+pub(crate) use label::ascii_line;
 pub use view::UpdateView;
 
 use std::collections::{HashMap, HashSet, VecDeque};

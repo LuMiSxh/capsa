@@ -9,6 +9,8 @@ impl Engine {
     /// updates or ticks come out for it.
     fn forget_session(&mut self, sid: &str) {
         self.folds.forget_session(sid);
+        self.opencode_children
+            .retain(|_, child| child.session != sid);
         self.roster.forget(sid);
         self.guard.forget(sid);
         self.notes.forget(sid);
@@ -299,6 +301,7 @@ impl Engine {
             }
         }
         out.extend(match method(&msg) {
+            Some("opencode/session/child_update") => self.on_opencode_child(&msg, raw, now),
             Some("session/update") => self.on_update(&msg, forward(), now),
             Some(_) => vec![forward()],
             None => self.on_response(&msg, forward(), now),

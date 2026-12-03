@@ -200,6 +200,8 @@ pub struct Report {
     pub explicit_command: bool,
     pub would_run: Result<(String, String), String>,
     pub candidates: Vec<(String, Option<String>)>,
+    /// The OpenCode binary, which `--harness opencode` would start as `opencode acp`.
+    pub opencode: Option<String>,
     pub searched_dirs: usize,
     /// Whether the adapter can be started through the launcher's discovery.
     pub adapter: AdapterCheck,
@@ -261,9 +263,11 @@ pub fn gather(
         })
         .collect();
     let detected = launcher::detect(env, fs).map(|(i, p)| (LAUNCHERS[i].0, p));
+    let opencode = which::find_in(env, fs, launcher::OPENCODE, None);
     let adapter = adapter_check(
         !inputs.agent_cmd.is_empty(),
         detected.as_ref().map(|(name, p)| (*name, p.as_path())),
+        opencode.as_deref(),
         configured_adapter.as_ref().map(|(v, _)| v.as_str()),
         || install_hint(env, fs, sys),
     );
@@ -312,6 +316,7 @@ pub fn gather(
         explicit_command: !inputs.agent_cmd.is_empty(),
         would_run,
         candidates,
+        opencode: opencode.map(|path| path.display().to_string()),
         searched_dirs: which::search_dirs(env, fs).len(),
         adapter,
         freshness,

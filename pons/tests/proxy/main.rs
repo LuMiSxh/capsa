@@ -19,6 +19,7 @@ mod harness;
 mod initialize;
 mod launcher;
 mod notices;
+mod opencode;
 mod permissions;
 mod shutdown;
 mod steering;

@@ -25,6 +25,12 @@
 //! - `session/prompt` with text `background-text`: like `background`, then the
 //!   subagent's final text (after its tool call, no notification); the turn
 //!   stays open
+//! - `session/prompt` with text `opencode`: sends an OpenCode child session's
+//!   `created`, one tool call, one text chunk and `completed` through
+//!   `opencode/session/child_update`, then answers the prompt
+//! - `session/prompt` with text `opencode-projected`: sends the same child
+//!   work as normal `session/update`s carrying `_meta["opencode/child-session"]`
+//!   (an older OpenCode that ignored the child-update capability)
 //! - `session/prompt` with text `spawn-grandchild`: spawns `mock_agent --sleep`
 //!   and reports `mock/pids` (`agent`, `grandchild`)
 //! - argument `--sleep`: sleeps forever (the grandchild)
@@ -294,6 +300,8 @@ fn prompt_turn(sid: &str, text: &str, prompts: &mut Vec<Value>) {
         }
         t if t.starts_with("flood:") => flood(sid, &t["flood:".len()..], prompts),
         "permission-read" | "permission-bash" => permission_turn(sid, text),
+        "opencode" => opencode_turn(sid, prompts),
+        "opencode-projected" => opencode_projected_turn(sid, prompts),
         "background" | "background-notify" | "background-result" | "background-text"
         | "background-tool" | "stream" => background_turn(sid, text),
         "finish" => answer_all(prompts, "end_turn"),
@@ -398,6 +406,93 @@ fn permission_turn(sid: &str, text: &str) {
                 {"optionId": "allow-always", "name": "Always", "kind": "allow_always"},
                 {"optionId": "allow-once", "name": "Allow", "kind": "allow_once"},
                 {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}));
+}
+
+fn opencode_child(sid: &str, child: &str, parent: &str, depth: u64, title: &str, extra: Value) {
+    let mut params = json!({
+        "rootSessionId": sid,
+        "childSessionId": child,
+        "parentSessionId": parent,
+        "depth": depth,
+        "title": title,
+    });
+    if let (Some(params), Some(extra)) = (params.as_object_mut(), extra.as_object()) {
+        params.extend(extra.clone());
+    }
+    send(&json!({"jsonrpc": "2.0",
+        "method": "opencode/session/child_update", "params": params}));
+}
+
+fn opencode_turn(sid: &str, prompts: &mut Vec<Value>) {
+    let child = || {
+        json!({"opencode/child-session":
+            {"id": "ses_child", "parentID": sid, "depth": 1, "title": "Explore code"}})
+    };
+    opencode_child(
+        sid,
+        "ses_child",
+        sid,
+        1,
+        "Explore code",
+        json!({"type": "status", "status": "created"}),
+    );
+    opencode_child(
+        sid,
+        "ses_child",
+        sid,
+        1,
+        "Explore code",
+        json!({"type": "status", "status": "running"}),
+    );
+    opencode_child(
+        sid,
+        "ses_child",
+        sid,
+        1,
+        "Explore code",
+        json!({"type": "update", "update": {
+            "sessionUpdate": "tool_call", "toolCallId": "ses_child:call_1",
+            "title": "Explore code: read", "kind": "read", "status": "pending",
+            "_meta": child()}}),
+    );
+    opencode_child(
+        sid,
+        "ses_child",
+        sid,
+        1,
+        "Explore code",
+        json!({"type": "update", "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "found it"},
+            "_meta": child()}}),
+    );
+    opencode_child(
+        sid,
+        "ses_child",
+        sid,
+        1,
+        "Explore code",
+        json!({"type": "status", "status": "completed"}),
+    );
+    answer_all(prompts, "end_turn");
+}
+
+fn opencode_projected_turn(sid: &str, prompts: &mut Vec<Value>) {
+    let meta = json!({"opencode/child-session":
+        {"id": "ses_child", "parentID": sid, "depth": 1, "title": "Explore code"}});
+    update(
+        sid,
+        json!({"sessionUpdate": "tool_call", "toolCallId": "ses_child:call_1",
+            "title": "Explore code: read", "kind": "read", "status": "pending",
+            "_meta": meta}),
+    );
+    update(
+        sid,
+        json!({"sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "found it"},
+            "_meta": meta}),
+    );
+    answer_all(prompts, "end_turn");
 }
 
 fn background_turn(sid: &str, text: &str) {

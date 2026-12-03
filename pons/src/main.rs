@@ -7,6 +7,7 @@ mod doctor;
 mod engine;
 mod failsafe;
 mod fold;
+mod harness;
 mod launcher;
 mod log;
 mod notification;
@@ -96,7 +97,14 @@ async fn proxy(cli: Cli) -> Result<Outcome> {
     let logger = Logger::open(log_path.as_deref(), cli.log_level, max_bytes)?;
     logger.log_panics();
     let model_env = cli.model_env().entries();
+    let note_error =
+        |e: &anyhow::Error| logger.log(Dir::Pons, format!("exiting: error: {e:#}").as_bytes());
+    let mut spawn =
+        launcher::plan_hinted_with_harness(&Env::from_process(), &RealFs, &cli.agent, cli.harness)
+            .inspect_err(note_error)?;
+    let harness = cli.harness.unwrap_or(spawn.harness);
     let cfg = Config {
+        harness,
         cancel_filter: !cli.no_cancel_filter,
         fold: !cli.no_fold,
         cancel_defer: Duration::from_millis(cli.cancel_defer_ms),
@@ -130,12 +138,11 @@ async fn proxy(cli: Cli) -> Result<Outcome> {
         mcp_servers: cli.mcp_server,
         census: (!cli.no_census).then(capsa_core::census_snapshot::path),
     };
-    let note_error =
-        |e: &anyhow::Error| logger.log(Dir::Pons, format!("exiting: error: {e:#}").as_bytes());
-    let mut spawn =
-        launcher::plan_hinted(&Env::from_process(), &RealFs, &cli.agent).inspect_err(note_error)?;
     spawn.env = model_env;
-    logger.log(Dir::Pons, format!("agent: {}", spawn.how).as_bytes());
+    logger.log(
+        Dir::Pons,
+        format!("agent: {} (harness {})", spawn.how, harness.name()).as_bytes(),
+    );
     if cli.quiet_ms.is_some() {
         logger.log(
             Dir::Pons,

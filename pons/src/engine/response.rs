@@ -44,8 +44,14 @@ impl Engine {
         out
     }
 
-    /// Marks the running background subagents of `sid` as stopped after a real Stop.
-    pub(super) fn finish_all(&mut self, sid: &str, now: Instant) -> Vec<Action> {
+    /// Ends the cards a real Stop stopped. OpenCode's children outlive the
+    /// parent turn, so their cards keep running and finish from child status.
+    pub(super) fn stop_cards(&mut self, sid: &str, now: Instant) -> Vec<Action> {
+        if self.cfg.harness == Harness::OpenCode {
+            return vec![Action::Note(format!(
+                "stop: OpenCode child sessions outlive a cancelled turn; leaving their cards running for {sid}"
+            ))];
+        }
         let finished = self.folds.stop_session(sid, now);
         self.finished(finished)
     }

@@ -69,10 +69,10 @@ pub fn configured_adapter(
         .find_map(|c| pkg::manifest_for(&c, PACKAGE, &|p| sys.canonicalize(p), read))
 }
 
-/// Whether the Claude ACP adapter can be started, with the fix when it cannot.
+/// Whether an ACP agent can be started, with the fix when it cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdapterCheck {
-    /// `ok` or `fail`.
+    /// `ok`, `warn` when only OpenCode can run, or `fail`.
     pub status: &'static str,
     pub detail: String,
     pub hint: Option<String>,
@@ -102,12 +102,14 @@ pub(super) fn install_hint_for(env: &Env, fs: &dyn Fs, sys: &dyn Sys, spec: &str
     }
 }
 
-/// Judges the launcher's discovery: `detected` is the launcher name and the
-/// path it was found at, `version` the adapter version read next to the
-/// binary, `install` the hint used when nothing can run the adapter.
+/// Judges the launcher's discovery: `detected` is the Claude launcher name and
+/// the path it was found at, `opencode` the OpenCode binary when installed,
+/// `version` the adapter version read next to the binary, and `install` the
+/// hint used when nothing can run an agent.
 pub fn adapter_check(
     explicit: bool,
     detected: Option<(&str, &Path)>,
+    opencode: Option<&Path>,
     version: Option<&str>,
     install: impl FnOnce() -> String,
 ) -> AdapterCheck {
@@ -137,10 +139,20 @@ pub fn adapter_check(
             ),
             hint: None,
         },
-        None => AdapterCheck {
-            status: "fail",
-            detail: "not found: no claude-agent-acp, npx, pnpm, pnpx or bunx on PATH or in the user bin directories".to_owned(),
-            hint: Some(install()),
+        None => match opencode {
+            Some(path) => AdapterCheck {
+                status: "warn",
+                detail: format!(
+                    "the Claude ACP adapter was not found; OpenCode is at {} (use --harness opencode or pass `-- opencode acp`)",
+                    path.display()
+                ),
+                hint: Some(install()),
+            },
+            None => AdapterCheck {
+                status: "fail",
+                detail: "not found: no claude-agent-acp, npx, pnpm, pnpx or bunx on PATH or in the user bin directories, and no opencode".to_owned(),
+                hint: Some(install()),
+            },
         },
     }
 }

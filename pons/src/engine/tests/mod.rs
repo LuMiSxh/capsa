@@ -15,6 +15,7 @@ mod finish;
 mod interrupt;
 mod mcp;
 mod notification;
+mod opencode;
 mod permission;
 mod reassert;
 mod replay;

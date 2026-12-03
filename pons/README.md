@@ -3,18 +3,18 @@
 
 # pons
 
-**Transparent stdio proxy between Zed and the Claude ACP adapter.** pons forwards every message unchanged, except for the subagent problems of Zed and the Claude adapter that it works around, and writes a wire log of the traffic.
+**Transparent stdio proxy between Zed and an ACP agent.** pons forwards every message unchanged, except for the subagent problems of Zed and the agent that it works around, and writes a wire log of the traffic. It works with the Claude ACP adapter (`@agentclientprotocol/claude-agent-acp`) and OpenCode's ACP server (`opencode acp`).
 
 [![Rust 1.100+](https://img.shields.io/badge/Rust-1.100%2B-d9764e?style=flat-square&labelColor=23252a)](https://www.rust-lang.org/)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-d9764e?style=flat-square&labelColor=23252a)
 [![MPL-2.0 license](https://img.shields.io/badge/license-MPL--2.0-d9764e?style=flat-square&labelColor=23252a)](../LICENSE)
-[![Version](https://img.shields.io/badge/version-0.11.0-d9764e?style=flat-square&labelColor=23252a)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.13.0-d9764e?style=flat-square&labelColor=23252a)](CHANGELOG.md)
 
 **[capsa](../README.md)** · [Changelog](CHANGELOG.md)
 
 </div>
 
-pons is one of the [tools in capsa](../README.md#tools). It sits between Zed (the ACP client) and the Claude ACP adapter (`@agentclientprotocol/claude-agent-acp`) and forwards every message unchanged, except for the cancel filter and steering, subagent folding and background subagents, task-notification and interrupt-marker filtering, and a few adapter workarounds.
+pons is one of the [tools in capsa](../README.md#tools). It sits between Zed (the ACP client) and an ACP agent: the Claude adapter (`@agentclientprotocol/claude-agent-acp`) or [OpenCode](#opencode). It forwards every message unchanged, except for the cancel filter and steering, subagent folding and background subagents, task-notification and interrupt-marker filtering, OpenCode child-session folding, and a few adapter workarounds.
 
 ## Install
 
@@ -32,7 +32,7 @@ Windows (PowerShell), pons only:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/LuMiSxh/capsa/main/install.ps1))) pons
 ```
 
-The installers put `pons` in `~/.local/bin` (`CAPSA_INSTALL_DIR` changes that) after checking the release against its `.sha256` file. Then run `pons self setup` to make sure the Claude ACP adapter is installed, and point Zed at pons as described in [Zed](#zed).
+The installers put `pons` in `~/.local/bin` (`CAPSA_INSTALL_DIR` changes that) after checking the release against its `.sha256` file. Then run `pons self setup` to make sure the Claude ACP adapter is installed, and point Zed at pons as described in [Zed](#zed). OpenCode users do not need `pons self setup`: pons starts their existing `opencode acp`.
 
 Build from source, with the stable toolchain set in `rust-toolchain.toml` (see [Build from source](../README.md#build-from-source)). The `release-unwind` profile keeps panics unwinding, which the fail-safe needs:
 
@@ -71,6 +71,24 @@ With `pons` on `PATH` (the installers above), add this to `settings.json`. The m
 }
 ```
 
+For OpenCode, use the OpenCode harness:
+
+```json
+"agent_servers": {
+  "opencode-pons": {
+    "type": "custom",
+    "command": "pons",
+    "args": ["--harness", "opencode"]
+  }
+}
+```
+
+`--harness opencode` starts `opencode acp` the same way pons finds the Claude adapter: on `PATH`, then in the user bin directories. To use a specific OpenCode binary or a wrapper, pass the command after `--` (and keep `--harness opencode` when the program is not named `opencode`):
+
+```json
+"args": ["--harness", "opencode", "--", "/opt/homebrew/bin/opencode", "acp"]
+```
+
 Each start writes its own wire log (see [Wire log](#wire-log)). To write one fixed file instead, use `"args": ["--log", "/tmp/pons.log"]`.
 
 Zed may not inherit your shell `PATH` when launched from the Dock or Start menu. If it cannot find `pons`, set `command` to the absolute path instead, such as `/Users/you/.cargo/bin/pons` or `/Users/you/.local/bin/pons` (Zed does not expand `~`).
@@ -83,6 +101,8 @@ Without `-- <agent> [args...]` pons picks the first of these it can find:
 2. `npx -y @agentclientprotocol/claude-agent-acp`
 3. `pnpm dlx @agentclientprotocol/claude-agent-acp` (or `pnpx @agentclientprotocol/claude-agent-acp`)
 4. `bunx @agentclientprotocol/claude-agent-acp`
+
+If none of them is found and `opencode` is installed, pons falls back to `opencode acp`. `--harness opencode` prefers OpenCode, and `--harness claude` forbids the fallback.
 
 Each program is searched on `PATH` first, then in the user directories that Zed's `PATH` often lacks: `~/.local/bin`, `~/.cargo/bin`, the pnpm and Bun bin directories, `/opt/homebrew/bin`, `/usr/local/bin`, Volta, fnm's default node and every nvm node (newest first). On Windows the candidates are `%APPDATA%\npm`, `%LOCALAPPDATA%\pnpm`, `%USERPROFILE%\.bun\bin`, `%LOCALAPPDATA%\Volta\bin` and `%USERPROFILE%\.cargo\bin`, with `PATHEXT` extensions tried (`npx.cmd`, `bunx.exe`; a bare `npx` script is not runnable there). When pons locates a program itself, the agent's `PATH` gets that program's directory and the existing user directories appended, so a `#!/usr/bin/env node` shim finds `node`. An explicit command after `--` always wins, and a bare name is resolved the same way.
 
@@ -102,7 +122,17 @@ The adapter reads its model from the environment, so pons can select one without
 - `--model-option ID` sets only `ANTHROPIC_CUSTOM_MODEL_OPTION`: the session starts on Claude and the model appears in the picker. It conflicts with `--model`.
 - `--model-name LABEL` sets `ANTHROPIC_CUSTOM_MODEL_OPTION_NAME`, the picker label for either flag.
 
-The same variables can be set in the `"env"` object of Zed's `agent_servers` entry instead. A flag overrides the variable it sets; without a flag pons leaves the agent's model environment unchanged. pons never inspects a model id or rewrites the adapter's model list, so a provider behind `ANTHROPIC_BASE_URL` must accept the name.
+The same variables can be set in the `"env"` object of Zed's `agent_servers` entry instead. A flag overrides the variable it sets; without a flag pons leaves the agent's model environment unchanged. pons never inspects a model id or rewrites the adapter's model list, so a provider behind `ANTHROPIC_BASE_URL` must accept the name. These flags are for the Claude adapter; OpenCode chooses its model with ACP config options (see [OpenCode](#opencode)).
+
+## OpenCode
+
+`--harness opencode` makes pons start `opencode acp` and read OpenCode's child sessions instead of the Claude adapter's subagent transcript. An explicit `opencode` command selects the same harness by name, and a bare `pons` falls back to `opencode acp` when no Claude launcher is found; `--harness claude` forbids that fallback. `--harness opencode` also covers a wrapper script that starts OpenCode.
+
+OpenCode selects models and agents through ACP config options in Zed. The `--model`, `--model-option` and `--model-name` flags set `ANTHROPIC_*` for the Claude adapter; they do not choose an OpenCode model. Configure OpenCode's model in `opencode.json` or with `opencode models`.
+
+OpenCode's subagents run in child sessions. pons asks for OpenCode's `_meta["opencode/child-session-updates"]` capability, turns each top-level child session into a card, and folds nested children into the same card. OpenCode's own `subagent` tool call stays as the launch call it sent; the child's activity appears in the card beside it. Without the capability (an older OpenCode), pons folds the child updates OpenCode projects into the parent during the turn. When a child reports `completed`, `interrupted` or `failed`, pons finishes its card with that result; a prompt response does not finish an OpenCode child, because the child outlives its prompt. OpenCode also keeps child sessions alive after a real Stop, so pons leaves their cards running and finishes them when OpenCode reports their status.
+
+`pons self setup` is Claude-specific and does not install OpenCode. OpenCode uses the credentials from `opencode auth login`; pons inherits them like any other environment variable. `pons self doctor` reports the `opencode` it finds, and warns instead of failing when only OpenCode is installed. To make the report check the OpenCode launcher rather than the default Claude discovery, run `pons self doctor --agent-cmd opencode acp`.
 
 ## Platforms
 
@@ -110,7 +140,7 @@ Release binaries: macOS (arm64, x86_64), Linux (x86_64, arm64) and Windows (x86_
 
 ## Cancel and steering
 
-Zed sends `session/cancel` before each new `session/prompt` while a prompt is unresolved (about 100 ms apart). The adapter keeps a turn open while background subagents run, and an interrupt kills them. So when a prompt is outstanding and at least one subagent is in flight, pons does not forward the cancel at once, whether or not the main agent is streaming. It answers the pending prompt itself with `stopReason: "cancelled"` (the agent's later response to it is swallowed, so Zed can go on) and holds the cancel for `--cancel-defer-ms` (default 400):
+Zed sends `session/cancel` before each new `session/prompt` while a prompt is unresolved (about 100 ms apart). The Claude adapter keeps a turn open while background subagents run, and an interrupt kills them; OpenCode also advertises steering, and its child sessions outlive a cancelled turn. So when a prompt is outstanding and at least one subagent is in flight, pons does not forward the cancel at once, whether or not the main agent is streaming. It answers the pending prompt itself with `stopReason: "cancelled"` (the agent's later response to it is swallowed, so Zed can go on) and holds the cancel for `--cancel-defer-ms` (default 400):
 
 - **A message in the window** (a `session/prompt` arrives before it ends): the cancel is dropped for good and the subagents live on. Their running cards and the subagent plan are sent to Zed again, since Zed had marked them stopped with the cancelled response. The message is delivered by `--interrupt-mode`:
     - `steer` (default if the adapter advertised `_meta.steering.supported` at `initialize`) sends the adapter's `_session/steering {sessionId, prompt}` request instead of the prompt, so the text is injected into the running turn.
@@ -118,6 +148,8 @@ Zed sends `session/cancel` before each new `session/prompt` while a prompt is un
     - `cancel` is the old behaviour: the cancel is forwarded, which kills the subagents.
 - **No message in the window** is a real Stop: the subagent cards are marked stopped and the cancel is forwarded to the agent.
 - **Stop escape:** a second `session/cancel` within `--stop-window-ms` (default 3000) of a held one is forwarded at once. `--stop-window-ms 0` disables the escape, so the held cancel waits for its window.
+
+A real Stop does not stop OpenCode child sessions: its `session/cancel` is a no-op for children, and OpenCode's children outlive the parent turn. pons leaves their cards running and finishes them from the child status. `--interrupt-mode cancel` forwards the root cancel, but the children also keep running.
 
 With steering, Zed's new prompt id is not sent to the agent. The real turn runs under the old prompt id (already answered as cancelled), so pons keeps the new id open and, when the agent answers the old prompt, answers the new one with that same result. Updates stream meanwhile, and the background cards of the old turn finish with the new prompt's response. The steering request carries `_meta.steering.idleBehavior = "promptRequired"`, so an idle adapter declines instead of starting a turn nobody answers.
 
@@ -127,7 +159,9 @@ Without subagents a cancel is forwarded at once, as before. `--quiet-ms` is depr
 
 Subagent `session/update`s (those carrying `_meta.claudeCode.parentToolUseId`) are folded into the parent Task/Agent tool call as a throttled `tool_call_update` with a compact text log (`running: Read src/a.rs`, `done: ...`, `failed: ...`, `agent: last agent text`, last 30 lines). pons only emits plain ASCII.
 
-Subagent text is not sent by the adapter unless asked. Zed advertises neither the `subagent-transcript` capability nor native subagents, so without help pons sees only tool calls. pons adds `clientCapabilities._meta["subagent-transcript"] = true` to the `initialize` it forwards (creating `clientCapabilities` and `_meta` if absent, and logging one note). It skips this when it steps aside, when the client already set the key, or with `--no-fold` or `--no-subagent-text`. The subagent's text is then folded like its tool calls and never forwarded flat.
+Subagent text is not sent by the Claude adapter unless asked. Zed advertises neither the `subagent-transcript` capability nor native subagents, so without help pons sees only tool calls. pons adds `clientCapabilities._meta["subagent-transcript"] = true` to the `initialize` it forwards (creating `clientCapabilities` and `_meta` if absent, and logging one note). It skips this when it steps aside, when the client already set the key, or with `--no-fold` or `--no-subagent-text`. The subagent's text is then folded like its tool calls and never forwarded flat.
+
+For OpenCode, pons asks for `clientCapabilities._meta["opencode/child-session-updates"] = true` instead. OpenCode then sends each child session's updates as `opencode/session/child_update`; pons turns a top-level child into a card named after the child session's title, folds nested children into that card, and finishes it when OpenCode reports the child `completed`, `interrupted` or `failed`. A prompt response never finishes an OpenCode child, which outlives its prompt. Without the capability, pons folds the child updates OpenCode projects into the parent during the turn. `--no-subagent-text` keeps the cards but drops the child text.
 
 Permission requests are never touched unless you opt in with `--auto-approve` (see [Adapter workarounds](#adapter-workarounds)). Then pons answers the requests of the matching tools itself. Elicitations are never touched. Any tool call that a child names in `parentToolUseId` is a parent, whatever its name.
 
@@ -237,14 +271,15 @@ pons exits when Zed closes stdin and then shuts the agent down in steps. It clos
 
 ## Stepping aside, replay and the fail-safe
 
-- **Native subagents.** If the client's `initialize` request carries `clientCapabilities.subagents` (Zed's upstream subagent support advertises it), the client renders child sessions itself. pons then turns off folding, background-card rewriting, finished entries, the roster, notices and the cancel filter. Subagent traffic is pure passthrough, and pons logs one note (`stepping aside`). It keeps the wire log, the task-notification filter and the fail-safe. `--force-features` keeps the features on regardless.
+- **Native subagents.** With the Claude harness, if the client's `initialize` request carries `clientCapabilities.subagents` (Zed 1.31 advertises it and its adapter speaks the ACP subagents RFD), the client renders child sessions itself. pons then turns off folding, background-card rewriting, finished entries, the roster, notices and the cancel filter. Subagent traffic is pure passthrough, and pons logs one note (`stepping aside`). It keeps the wire log, the task-notification filter and the fail-safe. With OpenCode the RFD is not spoken, so `subagents` alone does not make pons step aside; it keeps its child-session cards. A client that advertises `clientCapabilities._meta["opencode/child-session-updates"]` renders OpenCode's children natively, and pons steps aside for that. `--force-features` keeps the features on regardless.
 - **Resumed threads.** Updates that arrive while a `session/load` or `session/resume` replays history (after the request, before its response or the next prompt) are forwarded untouched. pons does not register parents or background cards from them, so old cards are never "finished" in a burst by the idle heuristic, and no entries, notices or roster come from them. The one exception: with subagent text on, the adapter also replays old subagent text (updates with `parentToolUseId` and an `agent_message_chunk` or `agent_thought_chunk`), which would appear flat in the chat. pons drops those during the replay window and logs how many.
 - **Fail-safe.** A rule that fails or panics on a message (the engine, fold, roster and notification filter) never breaks the session. pons forwards the original line unchanged and logs a `fail-safe:` note. After `--max-failures` (default 5) consecutive failures in one session, that session is pure passthrough. `0` never switches, and failures in messages without a session switch the whole proxy. Failures of the periodic work (finishing by silence, refreshes) are counted apart, logged, and never switch anything. Even in passthrough pons still swallows the late answer to a prompt it already answered. Build it with the workspace profile `release-unwind` (`panic = "unwind"`, see the root `Cargo.toml`). This catches panics with `catch_unwind`. State half-updated by a panic can only cause a missed rewrite, never a lost line.
 
 ## Options
 
 ```
-pons [--log FILE | --no-log] [--log-dir DIR] [--log-level all|default|meta]
+pons [--harness claude|opencode]
+     [--log FILE | --no-log] [--log-dir DIR] [--log-level all|default|meta]
      [--log-max-bytes BYTES]
      [--cancel-defer-ms MS] [--interrupt-mode steer|queue|cancel]
      [--stop-window-ms MS] [--subagent-idle-ms MS]
@@ -265,7 +300,7 @@ pons self update [--check|--force]
 pons self uninstall [--dry-run]
 ```
 
-`pons --help` lists every flag with its default. The flags are explained in the sections above: [Cancel and steering](#cancel-and-steering) for the cancel and interrupt flags, [Subagents](#subagents) for the subagent and roster flags, [Task notifications and interrupt markers](#task-notifications-and-interrupt-markers) for the replay filters, [Wire log](#wire-log) for the log flags, [Adapter workarounds](#adapter-workarounds) for the adapter flags, and [Shutdown](#shutdown) for the grace periods.
+`pons --help` lists every flag with its default. The flags are explained in the sections above: [OpenCode](#opencode) for `--harness`, [Cancel and steering](#cancel-and-steering) for the cancel and interrupt flags, [Subagents](#subagents) for the subagent and roster flags, [Task notifications and interrupt markers](#task-notifications-and-interrupt-markers) for the replay filters, [Wire log](#wire-log) for the log flags, [Adapter workarounds](#adapter-workarounds) for the adapter flags, and [Shutdown](#shutdown) for the grace periods.
 
 `--no-census` (or `PONS_NO_CENSUS=1`) turns off the census record. Otherwise pons appends each subscription limit in the adapter's rate-limit events (the five-hour and seven-day windows) to the `snapshots` file of the census state directory whenever its value changes. That is `$XDG_STATE_HOME/census`, else `~/.local/state/census`, or `%LOCALAPPDATA%\census\state` on Windows. The limits are recorded only while pons applies its rules, so not in passthrough.
 
@@ -279,7 +314,7 @@ pons self uninstall [--dry-run]
 
 The report covers:
 
-- **Launcher:** whether the Claude ACP adapter can be started, which launcher would run it, its version when known, and, when none can, the install command for pnpm, bun or npm on `PATH`. It lists every candidate's resolved path, and the version the launcher resolves to, read from its `package.json` and never by starting it. That version is labelled apart from the adapter Zed installed under `external_agents`, which pons would not use unless the command points at it. Two more checks compare the installed adapter with the `latest` version in the npm registry, and the Claude Code it bundles with the `claude` on `PATH`. The registry request has a 5-second timeout; without an answer the check is `ok` and says it could not check. A stale adapter, or a bundled Claude Code older than the terminal's, warns with the command that installs the latest adapter, so models added since the bundled version appear in Zed.
+- **Launcher:** whether the Claude ACP adapter can be started, which launcher would run it, its version when known, and, when none can, the install command for pnpm, bun or npm on `PATH`. It lists every candidate's resolved path, and the version the launcher resolves to, read from its `package.json` and never by starting it. When only OpenCode is installed, the check warns instead of failing and names `--harness opencode`; the details show the `opencode` path. That version is labelled apart from the adapter Zed installed under `external_agents`, which pons would not use unless the command points at it. Two more checks compare the installed adapter with the `latest` version in the npm registry, and the Claude Code it bundles with the `claude` on `PATH`. The registry request has a 5-second timeout; without an answer the check is `ok` and says it could not check. A stale adapter, or a bundled Claude Code older than the terminal's, warns with the command that installs the latest adapter, so models added since the bundled version appear in Zed.
 - **Zed:** whether Zed's `settings.json` (`~/.config/zed/` on macOS and Linux, `%APPDATA%\Zed\` on Windows) has an `agent_servers` entry running pons. It is parsed leniently as JSONC, so a parse failure only changes the wording. The details show the startup model and custom option from the environment, and the model variables an entry sets in its `env`.
 - **Processes:** the running pons processes (Unix), flagged `STALE` when one started before the installed binary was replaced and so still runs old code.
 - **Wire log:** the log given by `--log`, `PONS_LOG`, else the newest per-start log in the log directory, else `pons.log` in the temp directory. It shows the size and rotated copy, cancels dropped, forwarded and stop escapes, subagents tracked, finished and provisionally finished, fail-safe events, dropped task notifications, why pons last exited, and the last 5 notes. A footer names `pons self doctor --all` for the older notes, and a directory from before the move to the state directory is reported with a hint when it still exists.
