@@ -262,8 +262,11 @@ fn the_adapter_check_reports_missing_and_ready_launchers() {
     assert!(report.would_run.is_ok(), "{:?}", report.would_run);
     let opencode = report.adapter;
     assert_eq!(opencode.status, "warn");
+    let opencode_path = Path::new("/bin").join("opencode");
     assert!(
-        opencode.detail.contains("OpenCode is at /bin/opencode"),
+        opencode
+            .detail
+            .contains(&format!("OpenCode is at {}", opencode_path.display())),
         "{}",
         opencode.detail
     );
