@@ -160,7 +160,9 @@ function Remove-SkillFiles([string]$Dir) {
 # Prints the tag of the newest <Tool>-v* release, paging until one is found.
 function Get-LatestTag([string]$Tool) {
     for ($page = 1; $page -le 10; $page++) {
-        $releases = @((Invoke-Api "$Api/releases?per_page=100&page=$page" "application/vnd.github+json") | ConvertFrom-Json)
+        # No @() wrap: Windows PowerShell 5.1 emits a JSON array as one pipeline object,
+        # so @() would nest it; plain assignment yields the array in both 5.1 and 7.
+        $releases = Invoke-Api "$Api/releases?per_page=100&page=$page" "application/vnd.github+json" | ConvertFrom-Json
         if ($releases.Count -eq 0) { return $null }
         $hit = $releases | Where-Object { $_.tag_name -like "$Tool-v*" } | Select-Object -First 1
         if ($hit) { return $hit.tag_name }
@@ -170,17 +172,28 @@ function Get-LatestTag([string]$Tool) {
 
 # curl.exe ships with Windows 10 1803+ and drops the token when the asset download
 # redirects to storage. The token goes through curl's config on stdin (-K -), so it
-# stays out of the process list.
+# stays out of the process list. curl runs through Process instead of a PowerShell
+# pipe: Windows PowerShell 5.1 prefixes piped stdin with a BOM under a UTF-8
+# $OutputEncoding, and relaying the pipe can stall or cut the connection.
 function Invoke-Api([string]$Url, [string]$Accept, [string]$OutFile) {
-    $curlArgs = @("-fsSL", "-H", "Accept: $Accept")
-    if ($OutFile) { $curlArgs += @("-L", "-o", $OutFile) }
+    $curlArgs = @("-K", "-", "-fsSL", "-H", "Accept: $Accept")
+    if ($OutFile) { $curlArgs += @("-o", $OutFile) }
     $curlArgs += $Url
+    $psi = New-Object System.Diagnostics.ProcessStartInfo "curl.exe"
+    $psi.Arguments = ($curlArgs | ForEach-Object { "`"$_`"" }) -join " "
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $proc = [System.Diagnostics.Process]::Start($psi)
     if ($Token) {
-        $body = ("header = `"Authorization: Bearer $Token`"" | & curl.exe -K - @curlArgs | Out-String)
-    } else {
-        $body = (& curl.exe @curlArgs | Out-String)
+        $config = [Text.Encoding]::ASCII.GetBytes("header = `"Authorization: Bearer $Token`"`n")
+        $proc.StandardInput.BaseStream.Write($config, 0, $config.Length)
     }
-    if ($LASTEXITCODE -ne 0) { throw "GitHub request failed: $Url" }
+    $proc.StandardInput.Close()
+    $body = $proc.StandardOutput.ReadToEnd()
+    $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) { throw "GitHub request failed: $Url" }
     return $body
 }
 
