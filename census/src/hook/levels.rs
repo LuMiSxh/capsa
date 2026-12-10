@@ -41,8 +41,8 @@ const PROMPT_KEY: &str = "prompt:";
 const USAGE_HINT_KEY: &str = "usage:";
 /// Points a history question at the report commands instead of the transcripts.
 const USAGE_HINT: &str = "census: for usage history (hand-backs, tool use, cost by day or \
-role) run `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session`; do not \
-read ~/.claude transcripts.";
+role) run `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session` instead of \
+reading ~/.claude transcripts for usage stats.";
 
 /// Returns the messages for the levels crossed and not yet in `shown`, and records them there.
 /// A context below the re-arm share clears the context levels; when one was shown, the message
@@ -311,16 +311,36 @@ fn limit_message(
 ) -> Option<String> {
     let (reset, used) = (w.reset_at?, w.used?);
     let tag = window_tag(w.window);
-    let crossed: Vec<String> = thresholds
+    let crossed: Vec<u32> = thresholds
         .iter()
-        .filter(|pct| used >= f64::from(**pct))
+        .copied()
+        .filter(|pct| used >= f64::from(*pct))
+        .collect();
+    let keys: Vec<String> = crossed
+        .iter()
         .map(|pct| format!("{tag}:{pct}:{reset}"))
         .collect();
-    if crossed.iter().all(|k| shown.contains(k)) {
+    if keys.iter().all(|k| shown.contains(k)) {
         return None;
     }
-    shown.extend(crossed);
-    Some(limit_text(w, used, reset, projection(w, l)))
+    shown.extend(keys);
+    let advice = crossed
+        .iter()
+        .max()
+        .is_some_and(|top| *top >= stop_pct(w.window) || Some(top) == thresholds.iter().max())
+        .then_some(LIMIT_ADVICE);
+    Some(limit_text(w, used, reset, projection(w, l), advice))
+}
+
+/// The share of the window from which a threshold line recommends stopping; below it the line is
+/// a heads-up. The last threshold of a list always recommends stopping, so a custom list that
+/// ends under this share still gets advice. The five-hour window recommends stopping at its first
+/// threshold.
+const fn stop_pct(window: Window) -> u32 {
+    match window {
+        Window::FiveHour => 0,
+        Window::SevenDay => 95,
+    }
 }
 
 /// Returns the forecast a threshold line may carry: the time the five-hour window is full, once
@@ -345,6 +365,7 @@ fn limit_text(
     used: f64,
     reset: u64,
     projection: Option<(u64, &'static str)>,
+    advice: Option<&'static str>,
 ) -> String {
     let tag = window_tag(w.window);
     let source = match w.reading {
@@ -353,8 +374,9 @@ fn limit_text(
     };
     let projected =
         projection.map_or_else(String::new, |(t, words)| format!(", {words} {}", when(t)));
+    let advice = advice.map_or_else(String::new, |a| format!(" {a}"));
     format!(
-        "census: {tag} limit {used:.0}%{source}{projected}, reset {}. {LIMIT_ADVICE}",
+        "census: {tag} limit {used:.0}%{source}{projected}, reset {}.{advice}",
         when(reset)
     )
 }
@@ -594,10 +616,10 @@ mod tests {
             limit_message(&w, &l, &DEFAULT_FIVE_HOUR_THRESHOLDS, shown)
         };
         let mut shown = Shown::new();
-        assert_eq!(said(84.0, &mut shown), None);
-        let line = said(86.0, &mut shown).expect("a threshold line");
-        assert!(line.starts_with("census: 5h limit 86%, reset "), "{line}");
-        assert_eq!(said(86.5, &mut shown), None);
+        assert_eq!(said(89.0, &mut shown), None);
+        let line = said(91.0, &mut shown).expect("a threshold line");
+        assert!(line.starts_with("census: 5h limit 91%, reset "), "{line}");
+        assert_eq!(said(91.5, &mut shown), None);
         let line = said(97.0, &mut shown).expect("a line for the higher threshold");
         assert!(line.starts_with("census: 5h limit 97%, reset "), "{line}");
         assert_eq!(said(97.5, &mut shown), None);
@@ -605,14 +627,39 @@ mod tests {
 
     #[test]
     fn a_threshold_line_carries_the_full_time_once_the_window_is_thirty_minutes_old() {
-        assert!(five_hour(86.0, 20 * 60).is_some_and(|s| !s.contains("full around")));
-        let said = five_hour(86.0, 40 * 60);
-        assert!(said.is_some_and(|s| s.starts_with("census: 5h limit 86%, full around ")));
+        assert!(five_hour(91.0, 20 * 60).is_some_and(|s| !s.contains("full around")));
+        let said = five_hour(91.0, 40 * 60);
+        assert!(said.is_some_and(|s| s.starts_with("census: 5h limit 91%, full around ")));
     }
 
     #[test]
     fn a_threshold_line_says_to_finish_the_step_and_ask_the_user() {
-        assert!(five_hour(86.0, HOUR).is_some_and(|s| s.ends_with(LIMIT_ADVICE)));
+        assert!(five_hour(91.0, HOUR).is_some_and(|s| s.ends_with(LIMIT_ADVICE)));
+    }
+
+    fn weekly(used: f64, thresholds: &[u32]) -> Option<String> {
+        let w = window(Window::SevenDay, used, 7 * 24 * HOUR, None);
+        let l = limits(w.clone(), HOUR, None, 0.0);
+        limit_message(&w, &l, thresholds, &mut Shown::new())
+    }
+
+    #[test]
+    fn a_weekly_line_is_a_heads_up_below_ninety_five_and_advises_stopping_from_there() {
+        let heads_up = weekly(90.0, &DEFAULT_WEEKLY_THRESHOLDS).expect("a line");
+        assert!(
+            heads_up.starts_with("census: 7d limit 90%, reset "),
+            "{heads_up}"
+        );
+        assert!(!heads_up.contains(LIMIT_ADVICE), "{heads_up}");
+        assert!(
+            weekly(95.0, &DEFAULT_WEEKLY_THRESHOLDS).is_some_and(|s| s.ends_with(LIMIT_ADVICE))
+        );
+    }
+
+    #[test]
+    fn the_last_threshold_of_a_custom_weekly_list_advises_stopping() {
+        assert!(weekly(70.0, &[70, 80]).is_some_and(|s| !s.contains(LIMIT_ADVICE)));
+        assert!(weekly(80.0, &[70, 80]).is_some_and(|s| s.ends_with(LIMIT_ADVICE)));
     }
 
     #[test]
@@ -623,7 +670,7 @@ mod tests {
             let l = limits(w.clone(), HOUR, Some(runs), weeks);
             limit_message(&w, &l, &DEFAULT_WEEKLY_THRESHOLDS, &mut Shown::new())
         };
-        assert_eq!(said(89.0, 2.0), None);
+        assert_eq!(said(84.0, 2.0), None);
         assert!(said(91.0, 1.9).is_some_and(|s| !s.contains("runs out")));
         assert!(said(91.0, 2.0).is_some_and(|s| s.contains("runs out around ")));
     }

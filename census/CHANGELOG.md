@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-10
+
 ### Added
 
 - opencode support in `census self doctor`: a `harness` group reports opencode's global config and
@@ -14,6 +16,13 @@
 
 ### Changed
 
+- The weekly limit hook line is a heads-up at 85 % and 90 % and recommends stopping only from
+  95 % (or at the last threshold of a custom list). The default weekly thresholds are 85, 90, 95.
+  The first five-hour warning moves from 85 % to 90 %; default thresholds are 90, 95. Set
+  `five_hour_thresholds` and `weekly_thresholds` in `config.toml` to keep the old ones.
+- The `SessionStart` usage hint points at the report commands for usage stats instead of forbidding
+  the transcripts outright, so an agent can still read a compacted or earlier session's raw log
+  when a task needs verbatim recall.
 - `census self setup` installs the skill for Claude Code, and for Codex and opencode when their
   agent directories exist.
 - `census self doctor` reports acies and pons as siblings, and the statusline update segment

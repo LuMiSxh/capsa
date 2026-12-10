@@ -52,10 +52,10 @@ impl Billing {
 pub const DEFAULT_DAILY_THRESHOLDS: [u32; 3] = [50, 80, 100];
 
 /// The five-hour thresholds in percent of the window, as they are when the file does not say.
-pub const DEFAULT_FIVE_HOUR_THRESHOLDS: [u32; 2] = [85, 95];
+pub const DEFAULT_FIVE_HOUR_THRESHOLDS: [u32; 2] = [90, 95];
 
 /// The weekly thresholds in percent of the window, as they are when the file does not say.
-pub const DEFAULT_WEEKLY_THRESHOLDS: [u32; 2] = [90, 95];
+pub const DEFAULT_WEEKLY_THRESHOLDS: [u32; 3] = [85, 90, 95];
 
 /// The days before the cached price list is fetched again.
 pub const DEFAULT_PRICES_REFRESH_DAYS: u64 = 7;
@@ -183,10 +183,10 @@ mod tests {
     }
 
     #[test]
-    fn limit_thresholds_parse_and_default_to_85_95_and_90_95() {
+    fn limit_thresholds_parse_and_default_to_90_95_and_85_90_95() {
         let c = load("").unwrap();
-        assert_eq!(c.five_hour_thresholds, vec![85, 95]);
-        assert_eq!(c.weekly_thresholds, vec![90, 95]);
+        assert_eq!(c.five_hour_thresholds, vec![90, 95]);
+        assert_eq!(c.weekly_thresholds, vec![85, 90, 95]);
         let c = load("five_hour_thresholds = [80]\nweekly_thresholds = [70, 99]\n").unwrap();
         assert_eq!(c.five_hour_thresholds, vec![80]);
         assert_eq!(c.weekly_thresholds, vec![70, 99]);
