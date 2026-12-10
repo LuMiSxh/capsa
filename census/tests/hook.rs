@@ -158,8 +158,8 @@ fn a_session_start_points_at_the_report_commands_once() {
     assert_eq!(
         hint,
         "census: for usage history (hand-backs, tool use, cost by day or role) run \
-         `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session`; do not read \
-         ~/.claude transcripts."
+         `census usage` (`--handbacks`, `--tools`, `--days N`) or `census session` instead of \
+         reading ~/.claude transcripts for usage stats."
     );
     assert_eq!(h.hook(h.input("SessionStart", 48_000).as_bytes()), None);
 }
@@ -301,13 +301,13 @@ fn a_path_like_session_id_is_refused() {
 fn a_limit_line_shows_at_each_threshold_once_per_window() {
     let h = Hook::new("hook-limit");
     let input = h.input("PostToolUse", 10_000);
-    h.snapshot("five_hour", 84.0, NOW + 3 * 3600);
+    h.snapshot("five_hour", 89.0, NOW + 3 * 3600);
     assert_eq!(h.hook(input.as_bytes()), None);
-    h.snapshot("five_hour", 86.0, NOW + 3 * 3600);
+    h.snapshot("five_hour", 91.0, NOW + 3 * 3600);
     let first = h.hook(input.as_bytes()).expect("a limit message");
     assert_eq!(
         first,
-        "census: now Wed 10:00; 5h limit 86%, reset Wed 13:00. Finish the current step, then stop \
+        "census: now Wed 10:00; 5h limit 91%, reset Wed 13:00. Finish the current step, then stop \
          and ask the user whether to continue. Current numbers: `census limits`."
     );
     assert_eq!(h.hook(input.as_bytes()), None);
@@ -352,11 +352,11 @@ fn a_state_file_from_the_previous_version_is_read_and_the_threshold_still_says_o
         ),
     );
     let input = h.input("PostToolUse", 10_000);
-    h.snapshot("five_hour", 86.0, reset);
+    h.snapshot("five_hour", 96.0, reset);
     assert_eq!(
         h.hook(input.as_bytes()).as_deref(),
         Some(
-            "census: now Wed 10:00; 5h limit 86%, reset Wed 13:00. Finish the current step, then stop \
+            "census: now Wed 10:00; 5h limit 96%, reset Wed 13:00. Finish the current step, then stop \
              and ask the user whether to continue. Current numbers: `census limits`."
         )
     );
@@ -482,12 +482,12 @@ fn a_five_hour_forecast_rides_on_the_threshold_line_after_forty_minutes() {
         request_at("2026-10-14T07:21:00.000Z", "m1", 250_000),
         request_at("2026-10-14T07:50:00.000Z", "m2", 250_000),
     ]);
-    h.snapshot("five_hour", 86.0, NOW + 15_600);
+    h.snapshot("five_hour", 91.0, NOW + 15_600);
     let text = h
         .hook(hook_input("UserPromptSubmit", &path).as_bytes())
         .expect("a forecast");
     assert!(
-        text.contains("census: now Wed 10:00; 5h limit 86%, full around "),
+        text.contains("census: now Wed 10:00; 5h limit 91%, full around "),
         "{text}"
     );
 }

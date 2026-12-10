@@ -71,12 +71,12 @@ enum Key {
         #[arg(value_name = "PCT,PCT,...")]
         list: String,
     },
-    /// Percents of the five-hour window the hook announces, from 1 to 100, such as `85,95`.
+    /// Percents of the five-hour window the hook announces, from 1 to 100, such as `90,95`.
     FiveHourThresholds {
         #[arg(value_name = "PCT,PCT,...")]
         list: String,
     },
-    /// Percents of the weekly window the hook announces, from 1 to 100, such as `90,95`.
+    /// Percents of the weekly window the hook announces, from 1 to 100, such as `85,90,95`.
     WeeklyThresholds {
         #[arg(value_name = "PCT,PCT,...")]
         list: String,
