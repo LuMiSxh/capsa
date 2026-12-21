@@ -12,15 +12,16 @@ Read-only search and navigation. This session has acies installed; use it for se
 | Task                               | Command                                                 |
 | ---------------------------------- | ------------------------------------------------------- |
 | Find text or a regex               | `acies find PATTERN [PATH...]`                          |
+| Find a symbol definition           | `acies def NAME [PATH...]`                              |
 | Read a file, range or symbol       | `acies show PATH#Symbol` or `acies show PATH:START-END` |
 | List the symbols of a file or tree | `acies outline [PATH...]`                               |
 | List files                         | `acies files [PATH...]`                                 |
 | Understand a repository's layout   | `acies map [DIR]`                                       |
-| Find callers or callees            | `acies follow PATH#Symbol [--down]`                     |
+| Find callers or callees            | `acies follow NAME\|PATH#Symbol [--down]`               |
 
-Every address that `outline`, `map` or `follow` prints parses back into `show`.
+Every address that `def`, `outline`, `map` or `follow` prints parses back into `show`.
 
-A worked path: `acies find 'fn parse' src` names the file and symbol, `acies show src/main.rs#parse` reads it, and `acies follow src/main.rs#parse` names its callers. `rg` and `grep` remain for cases acies cannot express, such as searching outside the repository.
+A worked path: `acies def parse src` names the file and symbol, `acies show src/main.rs#parse` reads it, and `acies follow parse` (or `acies follow src/main.rs#parse`) names its callers. `rg` and `grep` remain for cases acies cannot express, such as piped output or non-syntax files outside the repository.
 
 ## find
 
@@ -40,6 +41,19 @@ acies find 'retry' 'src/lib.rs:40-90'
 - `-l` files only, `-c` counts, `-o` matched text, `-v` inverted.
 - `--max-hits N` caps the total (default 50), `--last N` keeps each file's last hits.
 - `-U` matches across lines; it cannot combine with `-c`, `-v`, `-b` or context.
+
+## def
+
+Locate symbol definitions by plain name or qualified suffix without regexes:
+
+```sh
+acies def find_hint
+acies def Parser::parse src
+acies def WindowKind -k enum ~/.cargo/registry/src/gpui-0.3.0
+```
+
+- Accepts `Type::method` and `Type.method` suffixes, plus `-k KIND`, `-t TYPE`, `-g GLOB`, `-u` and `--hidden`.
+- Prints `PATH#Qual` addresses that pass straight into `acies show` and `acies follow`.
 
 ## show
 
@@ -75,12 +89,13 @@ acies map src --budget 300
 ## follow
 
 ```sh
+acies follow find_hint                     # bare name when unique; lists candidates if ambiguous
 acies follow src/lib.rs#parse              # direct callers, then their callers
 acies follow src/lib.rs#parse --down -d 1 # direct callees
 acies follow src/lib.rs#parse --all       # lift the edge caps
 ```
 
-Calls are matched syntactically by name. A `?` edge is a name match that was not certain; it is printed but never followed.
+Calls are matched syntactically by name across Rust, Swift, TypeScript, TSX, JavaScript, Svelte, Python, Go, C#, C and Shell. Sure edges print before `?` name-only matches; `?` edges are never followed.
 
 ## JSON and scripts
 
@@ -108,4 +123,4 @@ acies show file.rs#Symbol --json
 
 `acies self skill --full` prints this skill; `acies self doctor` checks the install, skill and hooks.
 
-Search with `acies find`, read with `acies show`, trace with `acies follow`; fall back to `rg` or `grep` only when acies cannot express the search.
+Search with `acies find` or `acies def`, read with `acies show`, trace with `acies follow`; fall back to `rg` or `grep` only when acies cannot express the search.

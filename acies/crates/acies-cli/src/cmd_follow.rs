@@ -3,7 +3,7 @@
 
 use crate::out::{Out, clip};
 use crate::usage::{Stats, Timer};
-use acies_graph::{CALLABLE, Edge, Node, addr_of, callees, callers, container_of};
+use acies_graph::{CALLABLE, Edge, Node, addr_of, callees, callers, container_of, is_method};
 use acies_syntax::calls;
 use acies_syntax::{Address, Lang, Resolve, Target, resolve};
 use anyhow::Result;
@@ -17,7 +17,7 @@ use std::path::Path;
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// path#Sym, as in `acies show`: the symbol whose callers are listed.
+    /// `path#Sym` or bare symbol name (`find_hint`, `Type::method`) whose callers are listed.
     #[arg(value_parser = crate::home::<String>)]
     addr: String,
     /// How many levels to follow (1 = direct callers or callees only).
@@ -287,14 +287,20 @@ impl Tree<'_> {
         let ind = "  ".repeat(depth);
         let (mut n_sure, mut n_unsure, mut hidden_sure) = (0, 0, 0);
         let mut hidden_unsure: Vec<&str> = Vec::new();
-        for i in (0..edges.len()).filter(|&i| edges[i].parent == idx) {
+        // Print sure edges before `?` guesses so uncertain calls never crowd out sure callers.
+        let mut child_edges: Vec<usize> = (0..edges.len())
+            .filter(|&i| edges[i].parent == idx)
+            .collect();
+        child_edges.sort_by_key(|&i| !edges[i].sure);
+        let unsure_cap = if depth == 1 { UNSURE_CAP } else { 0 };
+        for i in child_edges {
             let e = &edges[i];
             let over = if e.sure {
                 n_sure += 1;
                 n_sure > SURE_CAP
             } else {
                 n_unsure += 1;
-                n_unsure > UNSURE_CAP
+                n_unsure > unsure_cap
             };
             if over && !self.all {
                 if e.sure {
@@ -317,7 +323,11 @@ impl Tree<'_> {
             files.sort_unstable();
             files.dedup();
             let head = if self.callers {
-                format!(".{}() ", self.nodes[idx].name)
+                if self.nodes[idx].is_method {
+                    format!(".{}() ", self.nodes[idx].name)
+                } else {
+                    format!("{}() ", self.nodes[idx].name)
+                }
             } else {
                 String::new()
             };
@@ -373,14 +383,18 @@ impl Tree<'_> {
     }
 }
 
-/// Resolves `path#Sym` to a callable symbol; anything else exits 2 with the supported kinds.
+/// Resolves `path#Sym` or a bare symbol name to a callable symbol; anything else exits 2 with a
+/// concrete hint.
 fn resolve_target(raw: &str) -> Result<Node> {
     let addr = Address::parse(raw);
     let Target::Symbol(q) = &addr.target else {
-        return Err(hinted(
-            "follow needs path#Sym, not a line range",
-            format!("acies follow {}#Symbol", addr.path),
-        ));
+        if addr.target != Target::Whole || Path::new(raw).exists() {
+            return Err(hinted(
+                "follow needs path#Sym or a symbol name, not a line range",
+                format!("acies follow {}#Symbol", addr.path),
+            ));
+        }
+        return resolve_bare_name(raw);
     };
     let path = addr.path.as_str();
     let src = crate::source::read_text(path)?;
@@ -391,7 +405,7 @@ fn resolve_target(raw: &str) -> Result<Node> {
         .and_then(|l| calls::analyze(l, &src))
     else {
         return Err(hinted(
-            "acies follow supports Rust, Swift, TypeScript, JavaScript, Python, C and Shell",
+            "acies follow supports Rust, Swift, TypeScript, JavaScript, Svelte, Python, Go, C#, C and Shell",
             format!("{path} has no call rules; use acies outline {path} to find a function"),
         ));
     };
@@ -420,21 +434,73 @@ fn resolve_target(raw: &str) -> Result<Node> {
             format!("acies follow works on {}", CALLABLE.join(", ")),
         ));
     }
-    let parent = container_of(&sym.qual);
-    let ctor = matches!(sym.name.as_str(), "init" | "__init__" | "constructor");
-    let (name, container) = if ctor {
-        (parent.clone().unwrap_or_else(|| sym.name.clone()), parent)
-    } else {
-        (sym.name.clone(), parent)
-    };
+    let method = is_method(&outline, &sym);
+    let lang = lang.unwrap_or(Lang::Rust);
     let addr = addr_of(path, &outline, &sym);
-    Ok(Node {
+    Ok(node_from_symbol(path, addr, lang, sym, method))
+}
+
+/// Resolves a bare symbol name (`find_hint`, `Parser::parse`) across the current directory when it
+/// matches exactly one callable symbol, or names the exact `acies follow` command for each match.
+fn resolve_bare_name(raw: &str) -> Result<Node> {
+    let hits: Vec<_> = crate::cmd_def::lookup(raw, &[], &[], vec![], vec![], false, false)?
+        .into_iter()
+        .filter(|h| CALLABLE.contains(&h.sym.kind) && calls::supports_calls(h.lang))
+        .collect();
+    match hits.as_slice() {
+        [] => Err(hinted(
+            format!("no callable symbol `{raw}` found"),
+            format!("acies def {raw}"),
+        )),
+        [one] => Ok(node_from_symbol(
+            &one.path,
+            one.addr.clone(),
+            one.lang,
+            one.sym.clone(),
+            one.is_method,
+        )),
+        many => {
+            const SHOW_MAX: usize = 10;
+            let mut choices: Vec<String> = many
+                .iter()
+                .take(SHOW_MAX)
+                .map(|h| format!("acies follow {}", h.addr))
+                .collect();
+            if many.len() > SHOW_MAX {
+                choices.push(format!(
+                    "… and {} more (acies def {raw})",
+                    many.len() - SHOW_MAX
+                ));
+            }
+            Err(hinted(
+                format!("`{raw}` matches {} callable symbols; pick one", many.len()),
+                choices.join("; "),
+            ))
+        }
+    }
+}
+
+fn node_from_symbol(
+    path: &str,
+    addr: String,
+    lang: Lang,
+    sym: acies_syntax::Symbol,
+    method: bool,
+) -> Node {
+    let container = container_of(&sym.qual);
+    let ctor = matches!(sym.name.as_str(), "init" | "__init__" | "constructor");
+    let name = if ctor {
+        container.clone().unwrap_or_else(|| sym.name.clone())
+    } else {
+        sym.name.clone()
+    };
+    Node {
         path: path.to_owned(),
         addr,
-        // Supported above, so the extension has a grammar.
-        lang: lang.unwrap_or(Lang::Rust),
+        lang,
         sym,
         name,
         container,
-    })
+        is_method: method,
+    }
 }

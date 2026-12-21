@@ -25,6 +25,7 @@ dependencies = [
  "acies-search",
  "acies-syntax",
  "acies-walk",
+ "tempfile",
 ]
 
 [[package]]

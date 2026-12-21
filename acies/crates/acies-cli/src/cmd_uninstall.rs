@@ -34,6 +34,11 @@ pub fn run(a: &Args, format: Format) -> Result<Outcome> {
                 outln!("{} hook {event} in {}", verb(dry_run), file.display());
             }
         }
+        if let Some(file) = crate::agy_hooks::remove(&home, dry_run)?
+            && format != Format::Json
+        {
+            outln!("{} hook SessionStart in {}", verb(dry_run), file.display());
+        }
         let files =
             capsa_core::skill::uninstall(&home, &crate::cmd_skill::SKILL_DEF, dry_run).hinted()?;
         let plugin = crate::cmd_setup::remove_opencode_plugin(dry_run)?;

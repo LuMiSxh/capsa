@@ -29,10 +29,62 @@ pub struct Node {
     pub name: String,
     /// The enclosing type's name, if the symbol sits inside one.
     pub container: Option<String>,
+    /// Whether the symbol is a method on a type/trait rather than a free function.
+    pub is_method: bool,
     /// The address this node prints as: `path#Qual`, or `path:A-B` when the qualified name
     /// does not resolve back to it alone.
     pub addr: String,
     pub lang: Lang,
+}
+
+/// Reports whether `s` in `o` is a method belonging to a type or trait rather than a free
+/// function (including functions inside a Rust `mod`).
+pub fn is_method(o: &Outline, s: &Symbol) -> bool {
+    if s.kind == "method" {
+        return true;
+    }
+    if s.depth == 0 {
+        return false;
+    }
+    let parent = o.symbols.iter().rfind(|p| {
+        p.depth + 1 == s.depth && p.start_byte <= s.start_byte && s.end_byte <= p.end_byte
+    });
+    parent.is_some_and(|p| {
+        matches!(
+            p.kind,
+            "impl"
+                | "trait"
+                | "class"
+                | "struct"
+                | "enum"
+                | "actor"
+                | "extension"
+                | "protocol"
+                | "interface"
+                | "record"
+        )
+    })
+}
+
+/// Returns the module name of `path`: its file stem, or its parent directory when the file is
+/// `mod`, `lib`, `index` or `__init__`.
+pub(crate) fn module_name(path: &str) -> Option<String> {
+    let p = Path::new(path);
+    let stem = p.file_stem().and_then(|s| s.to_str())?;
+    if matches!(stem, "mod" | "lib" | "index" | "__init__") {
+        p.parent()
+            .and_then(|dir| dir.file_name())
+            .and_then(|s| s.to_str())
+            .map(str::to_owned)
+    } else {
+        Some(stem.to_owned())
+    }
+}
+
+/// Reports whether `path` is the module named `q` (either its file stem, or its parent directory
+/// when the file is `mod`, `lib`, `index` or `__init__`).
+pub(crate) fn module_is(path: &str, q: &str) -> bool {
+    module_name(path).as_deref() == Some(q)
 }
 
 /// `path#Qual` when the qualified name resolves back to this symbol alone, else `path:A-B`;
@@ -50,10 +102,10 @@ pub fn container_of(qual: &str) -> Option<String> {
         .map(|(p, _)| p.rsplit("::").next().unwrap_or(p).to_owned())
 }
 
-/// Languages whose call sites are searched together: TS, TSX and JS share one family.
+/// Languages whose call sites are searched together: TS, TSX, JS and Svelte share one family.
 fn family(l: Lang) -> u8 {
     match l {
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => 0,
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Svelte => 0,
         Lang::Rust => 1,
         Lang::Swift => 2,
         Lang::Python => 3,
@@ -222,14 +274,41 @@ fn settle(
     next
 }
 
-/// Whether a call of this form can reach a symbol of this kind. Rust keeps `macro_rules!` and
-/// fns in separate namespaces: `name!()` reaches only a macro, and any other call no macro.
-fn call_reaches(form: &CallForm, lang: Lang, kind: &str) -> bool {
-    !matches!(lang, Lang::Rust) || (kind == "macro") == (*form == CallForm::Macro)
+/// Whether a call of this form can reach a symbol of this kind and method-ness.
+///
+/// Rust keeps `macro_rules!` and functions in separate namespaces, and separates free functions
+/// (bare/path calls) from `impl`/`trait` methods (receiver/path calls). Go separates `method`
+/// receivers from package/bare `func` calls. Across every language, `self`/`this` never calls a
+/// top-level free function.
+fn call_reaches(form: &CallForm, lang: Lang, kind: &str, method: bool) -> bool {
+    if matches!(lang, Lang::Rust) {
+        if (kind == "macro") != (*form == CallForm::Macro) {
+            return false;
+        }
+        if kind == "fn" {
+            if method && matches!(form, CallForm::Bare) {
+                return false;
+            }
+            if !method && matches!(form, CallForm::Method | CallForm::SelfRecv) {
+                return false;
+            }
+        }
+    } else if matches!(lang, Lang::Go) {
+        if method && matches!(form, CallForm::Bare) {
+            return false;
+        }
+        if !method && matches!(form, CallForm::Method | CallForm::SelfRecv) {
+            return false;
+        }
+    } else if !method && matches!(form, CallForm::SelfRecv) {
+        return false;
+    }
+    true
 }
 
 /// One call edge, printed under the node it hangs from. `addr` is the address printed for the
 /// other end: the caller for callers, the callee definition for callees.
+#[derive(Debug)]
 pub struct Edge {
     pub parent: usize,
     pub addr: String,

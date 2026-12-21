@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! `acies self setup`: installs the skill and registers acies's hooks with Claude Code, Codex
-//! and opencode.
+//! `acies self setup`: installs the skill and registers acies's hooks with Claude Code, Codex,
+//! opencode and Antigravity (`agy`).
 
+use crate::agy_hooks;
 use crate::cmd_skill::{SKILL_DEF, injection};
 use anyhow::{Context, Result};
 use capsa_core::claude_settings::{Step, runs};
@@ -35,6 +36,7 @@ pub enum SetupTarget {
     Claude,
     Codex,
     Opencode,
+    Agy,
     All,
 }
 
@@ -45,8 +47,9 @@ impl SetupTarget {
             Self::Claude => vec![Target::Claude],
             Self::Codex => vec![Target::Codex],
             Self::Opencode => vec![Target::Opencode],
-            Self::All => vec![Target::Claude, Target::Codex, Target::Opencode],
-            Self::Auto => [Target::Claude, Target::Codex, Target::Opencode]
+            Self::Agy => vec![Target::Agy],
+            Self::All => vec![Target::Claude, Target::Codex, Target::Opencode, Target::Agy],
+            Self::Auto => [Target::Claude, Target::Codex, Target::Opencode, Target::Agy]
                 .into_iter()
                 .filter(|t| t.present(home))
                 .collect(),
@@ -60,7 +63,7 @@ const CLAUDE_COMMAND: &str = "acies hook";
 
 /// The native form Windows agents run; a path with a space is quoted, which cmd.exe and
 /// PowerShell both accept.
-fn command_native(exe: &Path) -> String {
+pub(crate) fn command_native(exe: &Path) -> String {
     let exe = exe.display().to_string();
     if exe.contains(' ') {
         format!("\"{exe}\" hook")
@@ -186,7 +189,7 @@ pub fn run(a: &Args, format: Format) -> Result<Outcome> {
     if targets.is_empty() {
         return Err(hinted(
             "no agent home found",
-            "install Claude Code, Codex or opencode, or pass --target claude|codex|opencode",
+            "install Claude Code, Codex, opencode or Antigravity, or pass --target claude|codex|opencode|agy",
         ));
     }
     let mut checks = Vec::new();
@@ -204,6 +207,9 @@ pub fn run(a: &Args, format: Format) -> Result<Outcome> {
     }
     if targets.contains(&Target::Opencode) {
         checks.extend(opencode_checks(a.dry_run)?);
+    }
+    if targets.contains(&Target::Agy) {
+        checks.push(agy_hooks::install(&home, &exe, a.dry_run)?);
     }
     if codex {
         checks.push(Check {
@@ -358,6 +364,11 @@ fn add_missing(format: Format) -> Result<Outcome> {
         if wrote {
             file.write().hinted()?;
         }
+    }
+    if installed.contains(&Target::Agy)
+        && let Some(check) = agy_hooks::add_missing(&home, &exe)?
+    {
+        checks.push(check);
     }
     if checks.is_empty() {
         return Ok(Outcome::Found);

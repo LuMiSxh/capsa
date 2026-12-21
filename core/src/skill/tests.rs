@@ -34,6 +34,7 @@ fn skill_file(home: &std::path::Path, dir: &str) -> std::path::PathBuf {
 const CLAUDE: &str = ".claude/skills";
 const CODEX: &str = ".agents/skills";
 const OPENCODE: &str = ".config/opencode/skills";
+const AGY: &str = ".gemini/config/skills";
 
 fn none(_: &str) -> Option<std::ffi::OsString> {
     None
@@ -78,7 +79,11 @@ fn target_dirs_follow_the_agent_layout() {
         Target::Opencode.dirs_with(home, "demo", &none),
         [home.join(".config/opencode/skills/demo")]
     );
-    assert_eq!(Target::All.dirs_with(home, "demo", &none).len(), 3);
+    assert_eq!(
+        Target::Agy.dirs_with(home, "demo", &none),
+        [home.join(".gemini/config/skills/demo")]
+    );
+    assert_eq!(Target::All.dirs_with(home, "demo", &none).len(), 4);
 }
 
 #[test]
@@ -107,7 +112,13 @@ fn target_dirs_follow_the_harness_config_variables() {
 
 #[test]
 fn install_writes_only_the_chosen_targets_dirs() {
-    for target in [Target::Claude, Target::Codex, Target::Opencode, Target::All] {
+    for target in [
+        Target::Claude,
+        Target::Codex,
+        Target::Opencode,
+        Target::Agy,
+        Target::All,
+    ] {
         let t = tempfile::tempdir().unwrap();
         let written = install(t.path(), &SKILL, target).unwrap();
         assert_eq!(
@@ -131,6 +142,11 @@ fn install_writes_only_the_chosen_targets_dirs() {
             matches!(target, Target::Opencode | Target::All),
             "{target:?}"
         );
+        assert_eq!(
+            has(AGY),
+            matches!(target, Target::Agy | Target::All),
+            "{target:?}"
+        );
         assert_eq!(std::fs::read_to_string(&written[0]).unwrap(), SKILL.text);
         assert!(!t.path().join(".claude/settings.json").exists());
     }
@@ -144,11 +160,11 @@ fn uninstall_removes_only_the_skill_files() {
     std::fs::write(&other, "mine").unwrap();
 
     let planned = uninstall(t.path(), &SKILL, true).unwrap();
-    assert_eq!(planned.len(), 3);
+    assert_eq!(planned.len(), 4);
     assert!(skill_file(t.path(), CLAUDE).is_file());
 
     let removed = uninstall(t.path(), &SKILL, false).unwrap();
-    assert_eq!(removed.len(), 3);
+    assert_eq!(removed.len(), 4);
     assert!(!t.path().join(CLAUDE).join("demo").exists());
     assert!(other.is_file(), "a file the user wrote stays");
     assert!(!skill_file(t.path(), CODEX).exists());
@@ -272,6 +288,9 @@ fn present_follows_the_agent_homes() {
     assert!(Target::All.present_in(h, &none));
     assert!(!Target::Claude.present_in(h, &none));
     assert!(!Target::Codex.present_in(h, &none));
+    assert!(!Target::Agy.present_in(h, &none));
+    std::fs::create_dir_all(h.join(".gemini/config")).unwrap();
+    assert!(Target::Agy.present_in(h, &none));
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 acies is the read-only successor to the useful half of acus: fast, token-efficient code search and
 navigation for coding agents. It has no editing, running, interception, guard, index or cache. The
-commands are `find`, `show`, `outline`, `files`, `map`, `follow`, `hook` and
+commands are `find`, `def`, `show`, `outline`, `files`, `map`, `follow`, `hook` and
 `self update|setup|doctor|skill|uninstall`.
 
 ## Layout
@@ -33,9 +33,9 @@ Paths are relative to `acies/`. acies depends on its own crates and on `capsa-co
 
 Shared rules: see root `AGENTS.md`.
 
-- `find`'s JSON groups hits under `files`; `show`'s is `{schema, entries}`; `outline`, `files`,
-  `map` and `follow` each print one document with `"schema": 1`. Bump the constant in `main.rs`
-  only when a field changes meaning or disappears.
+- `find`'s JSON groups hits under `files`; `show`'s is `{schema, entries}`; `def`, `outline`,
+  `files`, `map` and `follow` each print one document with `"schema": 1`. Bump the constant in
+  `main.rs` only when a field changes meaning or disappears.
 - Agent text is the contract: keep it stable, path-ordered and snapshot-tested. Every truncation
   names the command that shows the rest.
 - `show` has one line budget (`--max-lines` per address, `--head` in total) and one optional line
@@ -43,8 +43,12 @@ Shared rules: see root `AGENTS.md`.
 - `acies hook` is protocol output, outside `render`. It reads at most 1 MiB, always exits 0, writes
   no stderr, and never touches config, state, the network or the working tree. `SubagentStart` must
   be the `hookSpecificOutput` JSON object on Claude and Codex; plain text is not accepted there.
-- `self setup` never edits census. It installs the skill and the two hooks only: Claude Code runs
-  `acies hook` from PATH, and Codex gets the absolute path and `commandWindows`.
+  With `--agy` (or an Antigravity camelCase `SessionStart` payload), it prints strict protojson
+  `injectSteps` (and `{}` otherwise).
+- `self setup` never edits census. It installs the skill and hooks only: Claude Code runs
+  `acies hook` from PATH, Codex gets the absolute path and `commandWindows`, and Antigravity (`agy`)
+  gets `~/.gemini/config/skills/acies` and a `SessionStart` entry running `<exe> hook --agy` in
+  `~/.gemini/config/hooks.json`.
 - The usage log is one object per search command with the `capsa_core::log` envelope. Never log
   source text or a query that can contain a secret. The hook and `self` commands never log.
 - Keep `CORE.md` a line subset of `SKILL.md`; a test enforces it. If `SKILL.md` grows past the

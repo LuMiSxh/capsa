@@ -4,6 +4,7 @@
 
 #[cfg(feature = "cmd-update")]
 use crate::TOOL;
+use crate::agy_hooks;
 use crate::cmd_setup::{self, hooks};
 use crate::cmd_skill::{SKILL_DEF, injection};
 use anyhow::{Context, Result};
@@ -30,7 +31,7 @@ pub fn run(format: Format, fix: bool) -> Result<Outcome> {
     let groups = vec![
         install_group(&exe),
         skill_group(&home),
-        hooks_group(&exe),
+        hooks_group(&home, &exe),
         opencode_group(),
         legacy_group(),
     ];
@@ -61,7 +62,7 @@ fn install_group(exe: &Path) -> Group {
 }
 
 fn skill_group(home: &Path) -> Group {
-    let checks = [Target::Claude, Target::Codex, Target::Opencode]
+    let checks = [Target::Claude, Target::Codex, Target::Opencode, Target::Agy]
         .into_iter()
         .filter(|target| target.present(home))
         .map(|target| skill_check(home, target))
@@ -77,6 +78,7 @@ fn skill_check(home: &Path, target: Target) -> Check {
         Target::Claude => "claude skill",
         Target::Codex => "codex skill",
         Target::Opencode => "opencode skill",
+        Target::Agy => "agy skill",
         Target::All => "skill",
     };
     let dirs = target
@@ -102,7 +104,7 @@ fn skill_check(home: &Path, target: Target) -> Check {
     }
 }
 
-fn hooks_group(exe: &Path) -> Group {
+fn hooks_group(home: &Path, exe: &Path) -> Group {
     let mut checks = Vec::new();
     for agent in [Agent::ClaudeCode, Agent::Codex] {
         if !agent.path().exists() {
@@ -134,6 +136,9 @@ fn hooks_group(exe: &Path) -> Group {
                 Some("run /hooks in Codex and trust the acies entries"),
             ));
         }
+    }
+    if Target::Agy.present(home) {
+        checks.push(agy_hooks::doctor_check(home, exe));
     }
     Group {
         name: "hooks",
@@ -202,7 +207,7 @@ fn legacy_group() -> Group {
 /// deletion and a config value keep their hint.
 fn repair(home: &Path, exe: &Path) -> Result<Vec<Check>> {
     let mut fixed = Vec::new();
-    for target in [Target::Claude, Target::Codex, Target::Opencode] {
+    for target in [Target::Claude, Target::Codex, Target::Opencode, Target::Agy] {
         if target.present(home) {
             fixed.extend(repair_skill(home, &SKILL_DEF, target, "skill")?);
         }
@@ -222,6 +227,14 @@ fn repair(home: &Path, exe: &Path) -> Result<Vec<Check>> {
     }
     if Target::Opencode.present(home) {
         fixed.extend(cmd_setup::repair_opencode()?);
+    }
+    if Target::Agy.present(home)
+        && matches!(
+            agy_hooks::state(home, exe),
+            agy_hooks::AgyHookState::Missing | agy_hooks::AgyHookState::Outdated(_)
+        )
+    {
+        fixed.push(agy_hooks::install(home, exe, false)?);
     }
     Ok(fixed)
 }
