@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Installs, checks and removes a tool's agent skill (`SKILL.md`) for Claude Code, Codex and
-//! opencode.
+//! Installs, checks and removes a tool's agent skill (`SKILL.md`) for Claude Code, Codex,
+//! opencode and Antigravity (`agy`).
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -32,6 +32,8 @@ pub enum Target {
     Codex,
     /// `~/.config/opencode/skills/<tool>`, which opencode reads.
     Opencode,
+    /// `~/.gemini/config/skills/<tool>`, which Antigravity (`agy`) reads.
+    Agy,
     /// Every directory above.
     All,
 }
@@ -66,11 +68,17 @@ impl Target {
         // Codex reads user skills from `~/.agents/skills`, whatever `CODEX_HOME` names.
         let codex = home.join(".agents").join("skills").join(tool);
         let opencode = opencode_config_dir(home, env).join("skills").join(tool);
+        let agy = home
+            .join(".gemini")
+            .join("config")
+            .join("skills")
+            .join(tool);
         match self {
             Self::Claude => vec![claude],
             Self::Codex => vec![codex],
             Self::Opencode => vec![opencode],
-            Self::All => vec![claude, codex, opencode],
+            Self::Agy => vec![agy],
+            Self::All => vec![claude, codex, opencode, agy],
         }
     }
 
@@ -86,11 +94,13 @@ impl Target {
             .map_or_else(|| home.join(".claude"), PathBuf::from);
         let codex = home.join(".codex");
         let opencode = opencode_config_dir(home, env);
+        let agy = home.join(".gemini").join("config");
         match self {
             Self::Claude => claude.is_dir(),
             Self::Codex => codex.is_dir(),
             Self::Opencode => opencode.is_dir(),
-            Self::All => [Self::Claude, Self::Codex, Self::Opencode]
+            Self::Agy => agy.is_dir(),
+            Self::All => [Self::Claude, Self::Codex, Self::Opencode, Self::Agy]
                 .into_iter()
                 .any(|target| target.present_in(home, env)),
         }
@@ -409,7 +419,7 @@ fn installed_targets_with(
     tool: &str,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Vec<Target> {
-    [Target::Claude, Target::Codex, Target::Opencode]
+    [Target::Claude, Target::Codex, Target::Opencode, Target::Agy]
         .into_iter()
         .filter(|target| {
             target
