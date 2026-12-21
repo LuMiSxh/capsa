@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.2] - 2026-12-21
+
+### Changed
+
+- `acies find` accepts `-n` / `--line-number` as a no-op (line numbers are always printed),
+  avoiding errors from `rg -n` habits.
+- `CORE.md` and `SKILL.md` document multi-target `acies show` batching, list `cat`/`sed`/`head` as
+  fallbacks alongside `rg`/`grep`, and clarify that unknown-receiver method calls (`x.launch()`)
+  in `acies follow` are name-matched across types as `?`.
+
 ## [0.2.1] - 2026-12-21
 
 ### Fixed

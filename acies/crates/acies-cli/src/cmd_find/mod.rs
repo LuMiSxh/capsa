@@ -48,6 +48,9 @@ pub struct Args {
     /// Whole lines only, as grep -x: the pattern must match the entire line.
     #[arg(short = 'x', long = "line-regexp")]
     line_regexp: bool,
+    /// Accepted for `rg -n` compatibility; output always includes line numbers.
+    #[arg(short = 'n', long = "line-number", hide = true)]
+    _line_number: bool,
     /// Only list the files with hits.
     #[arg(short = 'l', long = "files-with-matches")]
     files_only: bool,

@@ -5,23 +5,23 @@ description: Fast read-only code search and navigation for a repository, coverin
 
 # acies
 
-Read-only search and navigation. This session has acies installed; use it for search and reading code instead of `rg`, `grep` or reading whole files. Every command exits 0 with results, 1 with nothing found and 2 with an error; a cut output names the command that shows the rest.
+Read-only search and navigation. This session has acies installed; use it for search and reading code instead of `rg`, `grep`, `cat`, `sed`, `head` or reading whole files. Every command exits 0 with results, 1 with nothing found and 2 with an error; a cut output names the command that shows the rest.
 
 ## Pick the command
 
-| Task                               | Command                                                 |
-| ---------------------------------- | ------------------------------------------------------- |
-| Find text or a regex               | `acies find PATTERN [PATH...]`                          |
-| Find a symbol definition           | `acies def NAME [PATH...]`                              |
-| Read a file, range or symbol       | `acies show PATH#Symbol` or `acies show PATH:START-END` |
-| List the symbols of a file or tree | `acies outline [PATH...]`                               |
-| List files                         | `acies files [PATH...]`                                 |
-| Understand a repository's layout   | `acies map [DIR]`                                       |
-| Find callers or callees            | `acies follow NAME\|PATH#Symbol [--down]`               |
+| Task                                | Command                                      |
+| ----------------------------------- | -------------------------------------------- |
+| Find text or a regex                | `acies find PATTERN [PATH...]`               |
+| Find a symbol definition            | `acies def NAME [PATH...]`                   |
+| Read files, ranges or symbols (batch) | `acies show PATH#Symbol [PATH:START-END ...]` |
+| List the symbols of a file or tree  | `acies outline [PATH...]`                    |
+| List files                          | `acies files [PATH...]`                      |
+| Understand a repository's layout    | `acies map [DIR]`                            |
+| Find callers or callees             | `acies follow NAME\|PATH#Symbol [--down]`    |
 
 Every address that `def`, `outline`, `map` or `follow` prints parses back into `show`.
 
-A worked path: `acies def parse src` names the file and symbol, `acies show src/main.rs#parse` reads it, and `acies follow parse` (or `acies follow src/main.rs#parse`) names its callers. `rg` and `grep` remain for cases acies cannot express, such as piped output or non-syntax files outside the repository.
+A worked path: `acies def parse src` names the file and symbol, `acies show src/main.rs#parse src/lib.rs:1-40` reads multiple targets in one call, and `acies follow parse` (or `acies follow src/main.rs#parse`) names its callers. `rg`, `grep`, `cat`, `sed` and `head` remain for cases acies cannot express, such as piped output or non-syntax files outside the repository.
 
 ## find
 
@@ -95,7 +95,7 @@ acies follow src/lib.rs#parse --down -d 1 # direct callees
 acies follow src/lib.rs#parse --all       # lift the edge caps
 ```
 
-Calls are matched syntactically by name across Rust, Swift, TypeScript, TSX, JavaScript, Svelte, Python, Go, C#, C and Shell. Sure edges print before `?` name-only matches; `?` edges are never followed.
+Calls are matched syntactically by name across Rust, Swift, TypeScript, TSX, JavaScript, Svelte, Python, Go, C#, C and Shell. Free functions and unique type/module paths resolve as sure edges; method calls with an unknown receiver (`x.launch()`) match every same-named method as `?` (never followed). Sure edges print before `?` matches.
 
 ## JSON and scripts
 
@@ -123,4 +123,4 @@ acies show file.rs#Symbol --json
 
 `acies self skill --full` prints this skill; `acies self doctor` checks the install, skill and hooks.
 
-Search with `acies find` or `acies def`, read with `acies show`, trace with `acies follow`; fall back to `rg` or `grep` only when acies cannot express the search.
+Search with `acies find` or `acies def`, batch reads with `acies show`, trace with `acies follow`; fall back to `rg`, `grep`, `cat` or `sed` only when acies cannot express the lookup.

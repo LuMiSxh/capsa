@@ -127,7 +127,7 @@ pub fn find_flag_hint(e: &clap::Error, args: &[String]) -> Option<String> {
         "-s" | "-S" | "--smart-case" | "--no-messages" => "`-i` ignores case",
         "--files-without-match" => "`acies find -l PAT` lists the files that match",
         "--files" => return Some("use acies files [-g GLOB] [PATH] to list files".into()),
-        "--no-heading" | "--color" | "--no-line-number" | "--heading" | "--line-number" => {
+        "--no-heading" | "--color" | "--no-line-number" | "--heading" => {
             "output is always grouped by file with line numbers; drop the flag"
         }
         // A short unknown flag is more likely a pattern the shell left unescaped than a typo.
