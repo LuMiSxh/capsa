@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Owns the call sites of a file: the names it calls and the form of each call. Reuses the
-//! outline's parse, so `analyze` costs one tree-sitter parse. Svelte is outlined but has no call
-//! rules, since its scripts are only parsed as TypeScript ranges.
+//! outline's parse, so `analyze` costs one tree-sitter parse. Svelte scripts reuse the TypeScript
+//! call rules over their parsed script ranges.
 use crate::Lang;
 use crate::outline::{Outline, parse_outline};
 use crate::rules::text;
@@ -48,6 +48,7 @@ pub fn supports_calls(lang: Lang) -> bool {
             | Lang::TypeScript
             | Lang::Tsx
             | Lang::JavaScript
+            | Lang::Svelte
             | Lang::Python
             | Lang::C
             | Lang::CSharp
@@ -86,7 +87,7 @@ fn node_call(lang: Lang, n: Node, src: &[u8]) -> Option<Call> {
     match lang {
         Lang::Rust => rust(n, src),
         Lang::Python => python(n, src),
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => ts(n, src),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Svelte => ts(n, src),
         Lang::C => c(n, src),
         Lang::CSharp => csharp(n, src),
         Lang::Go => go(n, src),
@@ -621,5 +622,16 @@ mod tests {
         let b = calls.iter().find(|c| c.name == "b").unwrap();
         assert_eq!((b.line, b.byte), (1, 9));
         assert_eq!(&src[b.byte..b.byte + 1], "b");
+    }
+
+    #[test]
+    fn svelte_scripts_extract_calls_with_file_lines() {
+        let src =
+            "<div>hi</div>\n<script lang=\"ts\">\n  function load() { fetchData(); }\n</script>\n";
+        let (outline, calls) = analyze(Lang::Svelte, src).unwrap();
+        assert!(outline.symbols.iter().any(|s| s.name == "load"));
+        let call = calls.iter().find(|c| c.name == "fetchData").unwrap();
+        assert_eq!(call.line, 3);
+        assert_eq!(call.form, CallForm::Bare);
     }
 }

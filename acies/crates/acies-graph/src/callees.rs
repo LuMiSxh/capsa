@@ -2,20 +2,20 @@
 //! Callees of a symbol: the calls inside it, resolved to the definitions in the repo.
 
 use super::{
-    CALLABLE, Edge, Memo, Node, addr_of, analysed, call_reaches, container_of, key, load, prefetch,
-    prefetch_paths, search, settle,
+    CALLABLE, Edge, Memo, Node, addr_of, analysed, call_reaches, container_of, is_method, key,
+    load, module_is, prefetch, prefetch_paths, search, settle,
 };
 use acies_search::{FileHits, FindError};
 use acies_syntax::calls::{Call, CallForm};
 use acies_syntax::{Lang, Symbol};
 use std::collections::HashMap;
-use std::path::Path;
 
 /// A definition that a callee name can resolve to, with what its edge prints.
 struct Def {
     path: String,
     sym: Symbol,
     addr: String,
+    is_method: bool,
     lang: Lang,
 }
 
@@ -96,6 +96,7 @@ fn definitions(memo: &mut Memo, files: &[FileHits], lang: Lang) -> HashMap<Strin
                 path: f.path.clone(),
                 sym: s.clone(),
                 addr: addr_of(&f.path, o, s),
+                is_method: is_method(o, s),
                 lang: f.lang.unwrap_or(lang),
             });
         }
@@ -119,7 +120,7 @@ fn resolve_level(
         };
         let cands: Vec<&Def> = named
             .iter()
-            .filter(|d| call_reaches(&c.form, d.lang, d.sym.kind))
+            .filter(|d| call_reaches(&c.form, d.lang, d.sym.kind, d.is_method))
             .collect();
         let (picks, sure): (Vec<&Def>, bool) = match c.form {
             // Unknown receivers (`x.f()`) only match by name: kept for `--all`, else counted.
@@ -141,7 +142,7 @@ fn resolve_level(
                         .copied()
                         .filter(|d| {
                             container_of(&d.sym.qual).as_deref() == Some(q.as_str())
-                                || module_is(d, &q)
+                                || module_is(&d.path, &q)
                         })
                         .collect();
                     let one = hit.len() == 1;
@@ -173,6 +174,7 @@ fn resolve_level(
             sym: d.sym.clone(),
             name: d.sym.name.clone(),
             container: container_of(&d.sym.qual),
+            is_method: d.is_method,
             lang: d.lang,
         };
         match level
@@ -181,7 +183,7 @@ fn resolve_level(
         {
             Some((e, _)) => {
                 e.lines.push(c.line);
-                e.sure &= sure;
+                e.sure |= sure;
             }
             None => level.push((
                 Edge {
@@ -197,9 +199,4 @@ fn resolve_level(
         }
     }
     level
-}
-
-/// Whether `d` sits in the module (file stem) `q`, for `module::func(..)` calls.
-fn module_is(d: &Def, q: &str) -> bool {
-    Path::new(&d.path).file_stem().and_then(|s| s.to_str()) == Some(q)
 }

@@ -26,10 +26,10 @@ pub fn run(_: Args, _format: Format) -> Result<Outcome> {
 #[cfg(feature = "cmd-update")]
 pub fn run(a: Args, format: Format) -> Result<Outcome> {
     capsa_core::update::run(&crate::TOOL, a, format, |report| {
-        let skill = skill_target().and_then(|target| {
-            capsa_core::update::reinstall_skill(&report.exe, "acies", Some(target), format)
-        });
-        skill.and(add_missing_hooks(report, format))
+        for target in skill_targets()? {
+            capsa_core::update::reinstall_skill(&report.exe, "acies", Some(target), format)?;
+        }
+        add_missing_hooks(report, format)
     })
 }
 
@@ -54,19 +54,26 @@ fn add_missing_hooks(report: &capsa_core::update::Report, format: Format) -> Res
     }
 }
 
-/// Returns the agent target that already holds the skill, so the reinstall keeps it there.
+/// Returns each agent target that already holds the skill, so the reinstall updates only those.
 #[cfg(feature = "cmd-update")]
-fn skill_target() -> Result<&'static str> {
+fn skill_targets() -> Result<Vec<&'static str>> {
     use anyhow::Context;
-    use capsa_core::skill::{Target, installed_target};
+    use capsa_core::skill::{Target, installed_targets};
 
     let home = std::env::home_dir().context("no home directory")?;
-    Ok(
-        match installed_target(&home, crate::cmd_skill::SKILL_DEF.tool) {
-            Some(Target::Codex) => "codex",
-            Some(Target::Opencode) => "opencode",
-            Some(Target::All) => "all",
-            Some(Target::Claude) | None => "claude",
-        },
-    )
+    let targets: Vec<&'static str> = installed_targets(&home, crate::cmd_skill::SKILL_DEF.tool)
+        .into_iter()
+        .map(|target| match target {
+            Target::Claude => "claude",
+            Target::Codex => "codex",
+            Target::Opencode => "opencode",
+            Target::Agy => "agy",
+            Target::All => "all",
+        })
+        .collect();
+    if targets.is_empty() {
+        Ok(vec!["claude"])
+    } else {
+        Ok(targets)
+    }
 }

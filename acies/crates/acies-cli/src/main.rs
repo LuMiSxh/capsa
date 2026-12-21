@@ -4,6 +4,8 @@
 #[macro_use]
 mod out;
 
+mod agy_hooks;
+mod cmd_def;
 mod cmd_doctor;
 mod cmd_files;
 mod cmd_find;
@@ -57,6 +59,8 @@ pub struct Cli {
 enum Cmd {
     /// Regex search; hits grouped by file and enclosing symbol.
     Find(cmd_find::Args),
+    /// Find symbol definitions by name or qualified suffix (`Type::method`).
+    Def(cmd_def::Args),
     /// Symbols with kinds and line ranges; directories are walked.
     Outline(cmd_outline::Args),
     /// Directory tree with file and line counts, opened as far as a line budget allows.
@@ -72,8 +76,8 @@ enum Cmd {
     /// function references passed as values and implicit calls (Drop, operators, getters) are
     /// missed. A `?` edge matched by name alone; it is shown but never followed.
     Follow(cmd_follow::Args),
-    /// Session-start context for Claude Code, Codex and opencode: reads one hook event as JSON
-    /// from stdin and prints what the session should start with.
+    /// Session-start context for Claude Code, Codex, opencode and Antigravity (`agy`): reads one
+    /// hook event as JSON from stdin and prints what the session should start with.
     Hook(cmd_hook::Args),
     /// Installation and health of acies itself: `self update`, `self setup`, `self doctor`,
     /// `self skill`, `self uninstall`.
@@ -96,6 +100,7 @@ pub fn execute(cli: Cli, format: Format) -> Result<Outcome> {
     let out = out::Out::new(format);
     match cli.cmd {
         Cmd::Find(a) => cmd_find::run(&a, &out),
+        Cmd::Def(a) => cmd_def::run(&a, &out),
         Cmd::Outline(a) => cmd_outline::run(a, &out),
         Cmd::Map(a) => cmd_map::run(&a, &out),
         Cmd::Files(a) => cmd_files::run(a, &out),

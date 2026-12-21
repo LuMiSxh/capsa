@@ -1,5 +1,29 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `acies def NAME [PATH...]`: fast tree-sitter symbol definition lookup accepting bare names and
+  qualified suffixes (`Type::method`, `Type.method`), with `-k`, `-t`, `-g`, `-u`, `--hidden`,
+  `--head`, `--cut` and `--json`.
+- Bare-name `acies follow NAME`: resolves a unique callable symbol directly without requiring
+  `path#Symbol`, and lists exact `acies follow path#Qual` commands when ambiguous.
+- Svelte `<script>` call extraction in `acies-syntax` and cross-file JS/TS/Svelte call tracing in
+  `acies follow`.
+- Native Antigravity (`agy`) support: `Target::Agy` (`~/.gemini/config/skills/acies`),
+  `acies hook --agy` (plus automatic camelCase payload detection emitting strict protojson
+  `injectSteps`), and `~/.gemini/config/hooks.json` management in `self setup`, `self doctor` and
+  `self uninstall`.
+
+### Changed
+
+- `acies follow` separates free functions from `impl`/`trait` methods (and Go `func` vs `method`)
+  when matching calls and counting definitions, resolves `mod.rs`/`lib.rs`/`index.*`/`__init__.py`
+  parent module names for qualified path calls, skips local bare-call shadows and mismatched
+  qualified module calls, sorts sure edges before `?` guesses, and collapses depth-2+ `?` guesses
+  unless `--all` is passed.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
