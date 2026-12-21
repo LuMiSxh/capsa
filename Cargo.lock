@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acies-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "acies-graph",
  "acies-search",
@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "acies-graph"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "acies-search",
  "acies-syntax",
@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "acies-search"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "acies-syntax",
  "acies-walk",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "acies-syntax"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "tree-sitter",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "acies-walk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "globset",
  "ignore",

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1] - 2026-12-21
+
+### Fixed
+
+- `acies self doctor` only reports the `opencode` group when opencode is present (or leftover
+  plugin/injection files exist), avoiding spurious warnings on machines without opencode.
+- `acies def` skips leading attribute/decorator lines (such as Swift `@concurrent`) to print the
+  symbol's declaration line.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

@@ -28,13 +28,18 @@ pub fn run(format: Format, fix: bool) -> Result<Outcome> {
     let home = std::env::home_dir().context("no home directory")?;
     let exe = std::env::current_exe().context("cannot tell which binary runs")?;
     let fixed = fix.then(|| repair(&home, &exe)).transpose()?;
-    let groups = vec![
+    let mut groups = vec![
         install_group(&exe),
         skill_group(&home),
         hooks_group(&home, &exe),
-        opencode_group(),
-        legacy_group(),
     ];
+    if Target::Opencode.present(&home)
+        || cmd_setup::plugin_path().exists()
+        || cmd_setup::inject_path().exists()
+    {
+        groups.push(opencode_group());
+    }
+    groups.push(legacy_group());
     emit_report(
         &Doctor::new("acies", env!("CARGO_PKG_VERSION"), groups),
         fixed,

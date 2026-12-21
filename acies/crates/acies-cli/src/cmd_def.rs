@@ -214,23 +214,31 @@ fn defs_in_file(f: &FileHits, query: &str, kinds: &[String]) -> Vec<DefHit> {
                 s.name == query
             }
         })
-        .map(|s| {
-            let text = lines
-                .get(s.start_line.saturating_sub(1))
-                .copied()
-                .unwrap_or("")
-                .trim()
-                .to_owned();
-            DefHit {
-                path: f.path.clone(),
-                addr: addr_of(&f.path, &o, s),
-                lang,
-                sym: s.clone(),
-                is_method: is_method(&o, s),
-                text,
-            }
+        .map(|s| DefHit {
+            path: f.path.clone(),
+            addr: addr_of(&f.path, &o, s),
+            lang,
+            sym: s.clone(),
+            is_method: is_method(&o, s),
+            text: signature_line(&lines, s),
         })
         .collect()
+}
+
+/// Picks the declaration line of `s`: the first line in `s.start_line..=s.end_line` containing
+/// its name (skipping leading attributes/decorators like Swift `@concurrent`), falling back to
+/// `s.start_line`.
+fn signature_line(lines: &[&str], s: &Symbol) -> String {
+    let start = s.start_line.saturating_sub(1);
+    let end = s.end_line.min(lines.len());
+    lines
+        .get(start..end)
+        .and_then(|slice| slice.iter().find(|l| l.contains(s.name.as_str())))
+        .or_else(|| lines.get(start))
+        .copied()
+        .unwrap_or("")
+        .trim()
+        .to_owned()
 }
 
 fn print(query: &str, hits: &[DefHit], a: &Args, out: &Out) {
@@ -338,5 +346,28 @@ mod tests {
         .unwrap();
         assert_eq!(structs.len(), 1);
         assert_eq!(structs[0].sym.kind, "struct");
+    }
+
+    #[test]
+    fn signature_line_skips_leading_attributes_to_the_declaration() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Runtime.swift");
+        std::fs::write(
+            &file,
+            "final class WineRuntime {\n    @concurrent\n    package func launch() {}\n}\n",
+        )
+        .unwrap();
+        let hits = lookup(
+            "launch",
+            &[dir.path().to_path_buf()],
+            &["func".to_owned()],
+            vec![],
+            vec![],
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text, "package func launch() {}");
     }
 }
